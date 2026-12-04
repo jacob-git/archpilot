@@ -175,6 +175,8 @@ export interface ScannedFile {
   absPath: string;
   ext: string;
   sizeBytes: number;
+  /** Excluded from agent context by .aiignore or .cursorignore. */
+  aiIgnored?: boolean;
 }
 
 export interface CheckContext {

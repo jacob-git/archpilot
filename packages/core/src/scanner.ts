@@ -60,8 +60,7 @@ function parseIgnoreFile(content: string): IgnoreMatcher[] {
   return matchers;
 }
 
-async function loadIgnoreMatchers(rootDir: string): Promise<IgnoreMatcher[]> {
-  const files = ['.gitignore', '.aiignore', '.cursorignore'];
+async function loadIgnoreMatchers(rootDir: string, files: string[]): Promise<IgnoreMatcher[]> {
   const all: IgnoreMatcher[] = [];
   for (const file of files) {
     try {
@@ -99,10 +98,14 @@ export async function scanWorkspace(
 ): Promise<ScannedFile[]> {
   const ignoreSet = new Set(ignoreEntries);
   const configMatchers = parseIgnoreFile(ignoreEntries.join('\n'));
-  const ignoreMatchers = [...configMatchers, ...(await loadIgnoreMatchers(rootDir))];
+  const [gitMatchers, aiMatchers] = await Promise.all([
+    loadIgnoreMatchers(rootDir, ['.gitignore']),
+    loadIgnoreMatchers(rootDir, ['.aiignore', '.cursorignore']),
+  ]);
+  const ignoreMatchers = [...configMatchers, ...gitMatchers];
   const results: ScannedFile[] = [];
 
-  async function walk(currentDir: string): Promise<void> {
+  async function walk(currentDir: string, parentAiIgnored = false): Promise<void> {
     let entries;
     try {
       entries = await readdir(currentDir, { withFileTypes: true });
@@ -114,6 +117,7 @@ export async function scanWorkspace(
       const absPath = path.join(currentDir, entry.name);
       const relPath = toPosix(path.relative(rootDir, absPath));
 
+      const aiIgnored = parentAiIgnored || isIgnored(relPath, entry.name, entry.isDirectory(), aiMatchers);
       if (entry.isDirectory()) {
         if (
           ignoreSet.has(entry.name) ||
@@ -121,7 +125,7 @@ export async function scanWorkspace(
         ) {
           continue;
         }
-        await walk(absPath);
+        await walk(absPath, aiIgnored);
       } else if (entry.isFile()) {
         if (isIgnored(relPath, entry.name, false, ignoreMatchers)) {
           continue;
@@ -138,6 +142,7 @@ export async function scanWorkspace(
           absPath,
           ext: path.extname(entry.name).toLowerCase(),
           sizeBytes,
+          ...(aiIgnored ? { aiIgnored: true } : {}),
         });
       }
     }

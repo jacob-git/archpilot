@@ -93,7 +93,7 @@ export async function runContextBloatCheck(
     ctx.files.map(async (file) => {
       const isCode = CODE_EXTENSIONS.has(file.ext);
       const isTextSinkCandidate =
-        TEXT_SINK_EXTENSIONS.has(file.ext) &&
+        !file.aiIgnored && TEXT_SINK_EXTENSIONS.has(file.ext) &&
         !STANDARD_LOCKFILES.has(path.posix.basename(file.relPath));
 
       if (!isCode && !isTextSinkCandidate) return;

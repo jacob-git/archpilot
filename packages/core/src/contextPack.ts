@@ -102,7 +102,7 @@ export async function buildMinimalContextPack(
   const targetTokens = estimateTokensFromText(targetContent);
 
   const fullRepoTokens = files
-    .filter((f) => CODE_EXTENSIONS.has(f.ext))
+    .filter((f) => !f.aiIgnored && CODE_EXTENSIONS.has(f.ext))
     .reduce((sum, f) => sum + Math.max(1, Math.ceil(f.sizeBytes / 4)), 0);
 
   const edges = await buildImportGraph(files, fileSet);
@@ -126,7 +126,7 @@ export async function buildMinimalContextPack(
   const directDependencies: ContextPackDependency[] = [];
   for (const depRel of directDepPaths.slice(0, 15)) {
     const depFile = fileByRel.get(depRel);
-    if (!depFile || depFile.sizeBytes > 200_000) continue;
+    if (!depFile || depFile.aiIgnored || depFile.sizeBytes > 200_000) continue;
     try {
       const content = await readFile(depFile.absPath, 'utf8');
       const exportsPreview = extractPublicSignatures(content, depFile.ext);

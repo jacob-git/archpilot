@@ -593,3 +593,22 @@ test('enforces boundaries across multiline, dynamic, aliased and workspace impor
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('AI ignore rules reduce reported token sinks without disabling architecture checks', async () => {
+  const dir = await createTempRepo({
+    'archpilot.json': JSON.stringify({
+      maxFileTokens: 2_000,
+      boundaries: [{ from: 'src/client', disallow: ['src/server'] }],
+    }),
+    '.aiignore': 'src/server/\n',
+    'src/server/db.ts': 'export const db = 1;\n' + ' '.repeat(10_000),
+    'src/client/index.ts': "import { db } from '../server/db.js';",
+  });
+  try {
+    const report = await auditRepository(dir);
+    assert.equal(report.findings.filter((f) => f.id === 'boundary-violation').length, 1);
+    assert.equal(report.tokenFootprint.tokenSinks.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

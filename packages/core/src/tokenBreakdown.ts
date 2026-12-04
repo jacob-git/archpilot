@@ -52,7 +52,7 @@ export async function analyzeTokenBreakdown(
   let totalTokens = 0;
 
   for (const file of files) {
-    if (BINARY_EXTS.has(file.ext.toLowerCase())) continue;
+    if (file.aiIgnored || BINARY_EXTS.has(file.ext.toLowerCase())) continue;
     const tokens = Math.max(1, Math.ceil(file.sizeBytes / 4));
     totalTokens += tokens;
 
