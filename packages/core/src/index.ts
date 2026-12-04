@@ -85,7 +85,7 @@ export { diffGraphQlSchemas, diffProtoSchemas } from './contractDiff.js';
 export { analyzeSqlMigrationSafety, diffPrismaSchemas } from './dbContractDiff.js';
 export type { ContractBreakingRuleId } from './contractDiff.js';
 export { analyzeOpenApiBreakingChanges, diffOpenApiSpecs } from './openApiDiff.js';
-export type { OpenApiBreakingChange, OpenApiDiffReport } from './openApiDiff.js';
+export type { ContractDiffOptions, OpenApiBreakingChange, OpenApiDiffReport } from './openApiDiff.js';
 export type {
   ArchPilotConfig,
   AuditOptions,

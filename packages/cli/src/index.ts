@@ -164,6 +164,8 @@ async function main(): Promise<void> {
   let saveBaselineMode = false;
   let compareBaselineMode = false;
   let apiDiffMode = false;
+  let baseRef: string | undefined;
+  let headRef: string | undefined;
   let historyMode = false;
   let recordHistoryMode = false;
   let contextPackFile: string | undefined;
@@ -215,6 +217,11 @@ async function main(): Promise<void> {
       compareBaselineMode = true;
     } else if (arg === '--api-diff') {
       apiDiffMode = true;
+    } else if (arg === '--base-ref' || arg === '--head-ref') {
+      const ref = args[++i];
+      if (!ref || ref.startsWith('-')) throw new Error(`${arg} requires a Git reference.`);
+      if (arg === '--base-ref') baseRef = ref;
+      else headRef = ref;
     } else if (arg === '--history') {
       historyMode = true;
     } else if (arg === '--record-history') {
@@ -251,7 +258,9 @@ Options:
   --unused-deps                Find unused package.json dependencies never imported in source
   --save-baseline              Save .archpilot-baseline.json snapshot before refactors/upgrades
   --compare-baseline           Compare current architecture against .archpilot-baseline.json
-  --api-diff                   Check modified OpenAPI/Swagger specs for breaking changes vs HEAD/main
+  --api-diff                   Check API and database contracts for breaking changes
+  --base-ref <ref>             Git reference to compare against in --api-diff
+  --head-ref <ref>             Git reference to inspect in --api-diff (default: working tree)
   --diff                       Analyze git changed files, blast radius, and QA test gaps
   --format <fmt>               Output format: text | json | sarif | markdown | html (default: text)
   --json                       Alias for --format json
@@ -433,7 +442,7 @@ Options:
     return;
   }
   if (apiDiffMode) {
-    const res = await analyzeOpenApiBreakingChanges(resolved);
+    const res = await analyzeOpenApiBreakingChanges(resolved, { baseRef, headRef });
     if (format === 'json') {
       console.log(JSON.stringify(res, null, 2));
     } else {

@@ -1,6 +1,7 @@
 import type { Severity } from './types.js';
 
 export type ContractBreakingRuleId =
+  | 'contract-removed'
   | 'openapi-path-removed'
   | 'openapi-method-removed'
   | 'openapi-success-response-removed'

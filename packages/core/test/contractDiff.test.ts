@@ -310,3 +310,38 @@ test('recordAuditSnapshot and loadAuditHistory track score and AI cost trends ov
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('compares compact and deleted contracts across Git refs in a clean checkout', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'archpilot-contract-refs-'));
+  const git = (...args: string[]) => execFileAsync('git', args, { cwd: dir });
+  const openApi = (paths: Record<string, unknown>) => JSON.stringify({ openapi: '3.0.0', paths });
+  try {
+    await git('init');
+    await git('config', 'user.email', 'test@example.com');
+    await git('config', 'user.name', 'Test User');
+    await mkdir(path.join(dir, 'api'));
+    await writeFile(path.join(dir, 'api/openapi.json'), openApi({ '/users': { get: {} } }));
+    await writeFile(path.join(dir, 'api/removed.graphql'), 'type Query { health: String }');
+    await git('add', '.');
+    await git('commit', '-m', 'Add contracts');
+    await writeFile(path.join(dir, 'api/openapi.json'), openApi({}));
+    await rm(path.join(dir, 'api/removed.graphql'));
+    await git('add', '-A');
+    await git('commit', '-m', 'Change contracts');
+
+    const report = await analyzeOpenApiBreakingChanges(path.join(dir, 'api'), {
+      baseRef: 'HEAD^', headRef: 'HEAD',
+    });
+    assert.equal(report.specsChecked, 2);
+    assert.deepEqual(report.breakingChanges.map((change) => change.ruleId), [
+      'openapi-path-removed', 'contract-removed',
+    ]);
+    assert.equal((await analyzeOpenApiBreakingChanges(dir)).breakingChanges.length, 2);
+    await assert.rejects(
+      analyzeOpenApiBreakingChanges(dir, { baseRef: 'missing-ref' }),
+      /Unknown contract base ref/,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { access, readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { loadConfig } from './config.js';
 import {
@@ -371,105 +372,178 @@ export function diffOpenApiSpecs(
   return { breakingChanges, addedEndpoints };
 }
 
+const MAX_CONTRACT_BYTES = 500_000;
+
+export interface ContractDiffOptions {
+  /** Git reference to compare against. */
+  baseRef?: string;
+  /** Git reference to inspect. Omit to inspect the working tree. */
+  headRef?: string;
+}
+
+async function git(rootDir: string, ...args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, {
+    cwd: rootDir,
+    maxBuffer: 10 * 1024 * 1024,
+  });
+  return stdout;
+}
+
+async function resolveRef(rootDir: string, ref: string): Promise<string | undefined> {
+  try {
+    return (await git(rootDir, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`)).trim();
+  } catch {
+    return undefined;
+  }
+}
+
 async function gitShowFile(rootDir: string, ref: string, relPath: string): Promise<string | undefined> {
   try {
-    const { stdout } = await execFileAsync('git', ['show', `${ref}:${relPath}`], {
-      cwd: rootDir,
-      maxBuffer: 5 * 1024 * 1024,
-    });
-    return stdout;
+    return await git(rootDir, 'show', `${ref}:./${relPath}`);
   } catch {
     return undefined;
   }
 }
 
 function isOpenApiContent(raw: string): boolean {
-  return /(^|\n)\s*["']?(openapi|swagger)["']?\s*:/i.test(raw.slice(0, 1500));
+  if (raw.trimStart().startsWith('{')) {
+    try {
+      const spec = JSON.parse(raw);
+      return typeof spec?.openapi === 'string' || typeof spec?.swagger === 'string';
+    } catch {
+      return false;
+    }
+  }
+  return /(^|\n)[ \t]*["']?(openapi|swagger)["']?[ \t]*:/i.test(raw);
 }
 
-export async function analyzeOpenApiBreakingChanges(rootDir: string): Promise<OpenApiDiffReport> {
-  const { config } = await loadConfig(rootDir);
-  const files = await scanWorkspace(rootDir, config.ignore);
-  const candidates = files.filter(
-    (f) =>
-      (f.ext === '.yml' ||
-        f.ext === '.yaml' ||
-        f.ext === '.json' ||
-        f.ext === '.graphql' ||
-        f.ext === '.gql' ||
-        f.ext === '.proto' ||
-        f.ext === '.prisma' ||
-        f.ext === '.sql') &&
-      f.sizeBytes <= 500_000
-  );
+function identifyContract(file: string, raw: string) {
+  switch (path.posix.extname(file).toLowerCase()) {
+    case '.graphql':
+    case '.gql': return 'graphql';
+    case '.proto': return 'protobuf';
+    case '.prisma': return 'prisma';
+    case '.sql': return 'sql';
+    case '.json':
+    case '.yml':
+    case '.yaml': return isOpenApiContent(raw) ? 'openapi' : undefined;
+  }
+}
 
-  const breakingChanges: OpenApiBreakingChange[] = [];
-  const addedEndpoints: string[] = [];
-  let specsChecked = 0;
-  const specsByKind = { openapi: 0, graphql: 0, protobuf: 0, database: 0 };
-  let comparedAgainst = 'HEAD';
+const CANDIDATE_EXT = /\.(?:ya?ml|json|graphql|gql|proto|prisma|sql)$/i;
 
-  for (const file of candidates) {
-    let currentRaw: string;
-    try {
-      currentRaw = await readFile(file.absPath, 'utf8');
-    } catch {
-      continue;
-    }
+export async function analyzeOpenApiBreakingChanges(
+  rootDir: string,
+  options: ContractDiffOptions = {}
+): Promise<OpenApiDiffReport> {
+  const gitHead = await resolveRef(rootDir, options.headRef ?? 'HEAD');
+  if (options.headRef && !gitHead) throw new Error(`Unknown contract head ref: ${options.headRef}`);
 
-    const isGraphQl = file.ext === '.graphql' || file.ext === '.gql';
-    const isProto = file.ext === '.proto';
-    const isPrisma = file.ext === '.prisma';
-    const isSql = file.ext === '.sql';
-    const isOpenApi = !isGraphQl && !isProto && !isPrisma && !isSql && isOpenApiContent(currentRaw);
+  let comparedAgainst = options.baseRef ?? 'HEAD';
+  let base = options.baseRef ? await resolveRef(rootDir, options.baseRef) : gitHead;
+  if (options.baseRef && !base) throw new Error(`Unknown contract base ref: ${options.baseRef}`);
 
-    if (!isGraphQl && !isProto && !isPrisma && !isSql && !isOpenApi) continue;
-
-    specsChecked += 1;
-    if (isOpenApi) specsByKind.openapi += 1;
-    else if (isGraphQl) specsByKind.graphql += 1;
-    else if (isProto) specsByKind.protobuf += 1;
-    else specsByKind.database += 1;
-
-    let baselineRaw = await gitShowFile(rootDir, 'HEAD', file.relPath);
-    if (baselineRaw === currentRaw) {
-      const mainRaw =
-        (await gitShowFile(rootDir, 'main', file.relPath)) ??
-        (await gitShowFile(rootDir, 'master', file.relPath));
-      if (mainRaw && mainRaw !== currentRaw) {
-        baselineRaw = mainRaw;
-        comparedAgainst = 'main';
+  if (!options.baseRef && gitHead) {
+    const dirty = !options.headRef && await git(rootDir, 'status', '--porcelain', '-z', '--', '.');
+    if (!dirty) {
+      const refs = ['origin/main', 'origin/master', 'main', 'master', `${options.headRef ?? 'HEAD'}^1`];
+      for (const ref of refs) {
+        const candidate = await resolveRef(rootDir, ref);
+        if (!candidate || candidate === gitHead) continue;
+        try {
+          const ancestor = (await git(rootDir, 'merge-base', candidate, gitHead)).trim();
+          if (ancestor === gitHead) continue;
+          base = ancestor;
+          comparedAgainst = ancestor === candidate ? ref : ancestor;
+          break;
+        } catch {
+          // Try the next available comparison base.
+        }
       }
     }
+  }
 
-    // For SQL migrations, newly added (untracked/new) .sql files must also be checked for destructive DDL
-    if (isSql) {
-      if (baselineRaw === currentRaw) continue;
-      const diff = analyzeSqlMigrationSafety(currentRaw, file.relPath);
-      breakingChanges.push(...diff.breakingChanges);
-      addedEndpoints.push(...diff.addedEndpoints);
+  const currentFiles = new Map<string, string>();
+  if (options.headRef && gitHead) {
+    const entries = await git(rootDir, 'ls-tree', '-r', '-z', '--name-only', gitHead, '--', '.');
+    for (const file of entries.split('\0')) {
+      if (CANDIDATE_EXT.test(file)) currentFiles.set(file, file);
+    }
+  } else {
+    const { config } = await loadConfig(rootDir);
+    for (const file of await scanWorkspace(rootDir, config.ignore)) {
+      if (CANDIDATE_EXT.test(file.relPath) && file.sizeBytes <= MAX_CONTRACT_BYTES) {
+        currentFiles.set(file.relPath, file.absPath);
+      }
+    }
+  }
+
+  const changed = base
+    ? (await git(rootDir, 'diff', '--relative', '--no-renames', '--name-only', '--diff-filter=AMD', '-z',
+      base, ...(options.headRef && gitHead ? [gitHead] : []), '--', '.')).split('\0')
+    : [];
+  const changedFiles = new Set(changed);
+  const deleted = changed.filter((file) => CANDIDATE_EXT.test(file) && !currentFiles.has(file));
+  if (!options.headRef) {
+    for (const file of deleted.slice()) {
+      // An ignored or oversized working-tree file is not a deleted contract.
+      try {
+        await access(path.join(rootDir, file));
+        deleted.splice(deleted.indexOf(file), 1);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+  }
+  const candidates = [...new Set([...currentFiles.keys(), ...deleted])].sort();
+  const breakingChanges: OpenApiBreakingChange[] = [];
+  const addedEndpoints: string[] = [];
+  const specsByKind = { openapi: 0, graphql: 0, protobuf: 0, database: 0 };
+  let specsChecked = 0;
+
+  for (const file of candidates) {
+    const currentPath = currentFiles.get(file);
+    const currentRaw = currentPath === undefined ? undefined : options.headRef && gitHead
+      ? await gitShowFile(rootDir, gitHead, file)
+      : await readFile(currentPath, 'utf8');
+    if (currentRaw !== undefined && Buffer.byteLength(currentRaw) > MAX_CONTRACT_BYTES) continue;
+    const currentKind = currentRaw === undefined ? undefined : identifyContract(file, currentRaw);
+    if (!currentKind && !changedFiles.has(file)) continue;
+
+    const baselineRaw = base ? await gitShowFile(rootDir, base, file) : undefined;
+    const baselineKind = baselineRaw !== undefined && Buffer.byteLength(baselineRaw) <= MAX_CONTRACT_BYTES
+      ? identifyContract(file, baselineRaw)
+      : undefined;
+    const kind = currentKind ?? baselineKind;
+    if (!kind) continue;
+
+    specsChecked += 1;
+    specsByKind[kind === 'sql' || kind === 'prisma' ? 'database' : kind] += 1;
+    if (baselineRaw === currentRaw) continue;
+    if (!currentKind && baselineKind && baselineKind !== 'sql') {
+      breakingChanges.push({
+        file,
+        ruleId: 'contract-removed',
+        severity: 'error',
+        message: `Contract "${file}" was removed.`,
+        suggestion: 'Preserve the contract until consumers migrate, or version the change.',
+      });
       continue;
     }
+    if (currentRaw === undefined || (kind !== 'sql' && (!baselineKind || baselineRaw === undefined))) continue;
 
-    if (!baselineRaw || baselineRaw === currentRaw) continue;
-
-    const diff = isGraphQl
-      ? diffGraphQlSchemas(baselineRaw, currentRaw, file.relPath)
-      : isProto
-        ? diffProtoSchemas(baselineRaw, currentRaw, file.relPath)
-        : isPrisma
-          ? diffPrismaSchemas(baselineRaw, currentRaw, file.relPath)
-          : diffOpenApiSpecs(baselineRaw, currentRaw, file.relPath);
+    const diff = kind === 'sql'
+      ? analyzeSqlMigrationSafety(currentRaw, file)
+      : kind === 'graphql'
+        ? diffGraphQlSchemas(baselineRaw!, currentRaw, file)
+        : kind === 'protobuf'
+          ? diffProtoSchemas(baselineRaw!, currentRaw, file)
+          : kind === 'prisma'
+            ? diffPrismaSchemas(baselineRaw!, currentRaw, file)
+            : diffOpenApiSpecs(baselineRaw!, currentRaw, file);
     breakingChanges.push(...diff.breakingChanges);
     addedEndpoints.push(...diff.addedEndpoints);
   }
 
-  return {
-    rootDir,
-    specsChecked,
-    specsByKind,
-    comparedAgainst,
-    breakingChanges,
-    addedEndpoints,
-  };
+  return { rootDir, specsChecked, specsByKind, comparedAgainst, breakingChanges, addedEndpoints };
 }

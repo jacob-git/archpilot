@@ -214,10 +214,12 @@ const TOOLS = [
   {
     name: 'check_openapi_diff',
     description:
-      'Compare modified OpenAPI/Swagger, GraphQL (.graphql/.gql), Protobuf/gRPC (.proto), Prisma (.prisma), and SQL (.sql) contracts/migrations against git HEAD / main to detect breaking changes.',
+      'Compare modified OpenAPI/Swagger, GraphQL (.graphql/.gql), Protobuf/gRPC (.proto), Prisma (.prisma), and SQL (.sql) contracts/migrations against a Git baseline to detect breaking changes.',
     inputSchema: {
       type: 'object',
       properties: {
+        baseRef: { type: 'string', description: 'Git reference to compare against.' },
+        headRef: { type: 'string', description: 'Git reference to inspect (default: working tree).' },
         path: {
           type: 'string',
           description: 'Repository root path (defaults to current working directory).',
@@ -452,7 +454,10 @@ async function handleToolCall(
   }
 
   if (name === 'check_openapi_diff') {
-    const report = await analyzeOpenApiBreakingChanges(repoPath);
+    const report = await analyzeOpenApiBreakingChanges(repoPath, {
+      baseRef: typeof args.baseRef === 'string' ? args.baseRef : undefined,
+      headRef: typeof args.headRef === 'string' ? args.headRef : undefined,
+    });
     return {
       content: [{ type: 'text', text: JSON.stringify(report, null, 2) }],
     };
