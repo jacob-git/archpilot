@@ -612,3 +612,17 @@ test('AI ignore rules reduce reported token sinks without disabling architecture
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('reports malformed guardrail config instead of silently skipping enforcement', async () => {
+  const dir = await createTempRepo({ 'archpilot.json': '{"boundaries": [' });
+  try {
+    await assert.rejects(auditRepository(dir), /Invalid .*archpilot\.json: expected valid JSON/);
+    await writeFile(path.join(dir, 'archpilot.json'), '{"boundaries":[{"from":"src","disallow":"server"}]}');
+    await assert.rejects(auditRepository(dir), /boundaries\[0\]/);
+    await rm(path.join(dir, 'archpilot.json'));
+    const report = await auditRepository(dir);
+    assert.ok(report.findings.some((f) => f.id === 'no-boundary-rules'));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
