@@ -562,3 +562,34 @@ test('parses npm audit JSON CVEs and detects corporate ENOAUDIT fallback trigger
   );
   assert.ok(corpErr.auditEndpointError?.includes('ENOAUDIT'));
 });
+
+test('enforces boundaries across multiline, dynamic, aliased and workspace imports', async () => {
+  const dir = await createTempRepo({
+    'archpilot.json': JSON.stringify({
+      boundaries: [{ from: 'packages/client', disallow: ['packages/server'] }],
+    }),
+    'tsconfig.json': JSON.stringify({
+      compilerOptions: { paths: { '@server/*': ['./packages/server/src/*'] } },
+    }),
+    'packages/server/package.json': JSON.stringify({ name: '@fixture/server', main: './dist/index.js' }),
+    'packages/server/src/index.ts': 'export const db = 1;',
+    'packages/client/src/index.ts': [
+      'import {',
+      '  db',
+      "} from '../../server/src/index.js';",
+      "const lazy = import('@server/index');",
+      "export { db as workspaceDb } from '@fixture/server';",
+      "const example = \"require('@fixture/server')\";",
+    ].join('\n'),
+  });
+
+  try {
+    const report = await auditRepository(dir);
+    const lines = report.findings.filter((f) => f.id === 'boundary-violation').map((f) => f.line);
+    assert.deepEqual(lines, [1, 4, 5]);
+    const impact = await analyzeBlastRadius(dir, ['packages/server/src/index.ts']);
+    assert.deepEqual(impact.directDependents, ['packages/client/src/index.ts']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

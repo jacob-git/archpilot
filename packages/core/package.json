@@ -40,5 +40,8 @@
     "url": "https://github.com/jacob-git/archpilot.git",
     "directory": "packages/core"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "typescript": "^5.7.2"
+  }
 }

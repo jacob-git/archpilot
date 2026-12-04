@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { BoundaryRule, ScannedFile } from './types.js';
 import { CODE_EXTENSIONS, scanWorkspace, toPosix } from './scanner.js';
 import { loadConfig } from './config.js';
+import { createJsResolver, extractJsImports } from './jsImports.js';
 
 const TS_JS_EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
 
@@ -13,8 +14,6 @@ export interface ImportEdge {
   line: number;
 }
 
-const TS_IMPORT_RE =
-  /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)/g;
 const PY_FROM_RE = /^\s*from\s+(\.+[a-zA-Z0-9_.]*|[a-zA-Z0-9_.]+)\s+import\b/;
 const PY_IMPORT_RE = /^\s*import\s+([a-zA-Z0-9_.]+)/;
 const JAVA_IMPORT_RE = /^\s*import\s+(?:static\s+)?([a-zA-Z0-9_.*]+)\s*;/;
@@ -26,22 +25,10 @@ export function extractImports(
   content: string,
   ext = '.ts'
 ): Array<{ specifier: string; line: number }> {
+  if (TS_JS_EXTS.has(ext)) return extractJsImports(content, ext);
+
   const edges: Array<{ specifier: string; line: number }> = [];
   const lines = content.split(/\r?\n/);
-
-  if (TS_JS_EXTS.has(ext)) {
-    for (let i = 0; i < lines.length; i++) {
-      const lineText = lines[i];
-      if (lineText.trimStart().startsWith('//')) continue;
-      TS_IMPORT_RE.lastIndex = 0;
-      let match: RegExpExecArray | null;
-      while ((match = TS_IMPORT_RE.exec(lineText)) !== null) {
-        const specifier = match[1] ?? match[2];
-        if (specifier) edges.push({ specifier, line: i + 1 });
-      }
-    }
-    return edges;
-  }
 
   if (ext === '.py') {
     for (let i = 0; i < lines.length; i++) {
@@ -109,32 +96,6 @@ export function extractImports(
   }
 
   return edges;
-}
-
-function resolveTsJsImport(
-  fromRelPath: string,
-  specifier: string,
-  fileSet: Set<string>
-): string | undefined {
-  if (!specifier.startsWith('.')) return undefined;
-  const fromDir = path.posix.dirname(fromRelPath);
-  const rawTarget = path.posix.normalize(path.posix.join(fromDir, specifier));
-
-  const candidates = new Set<string>([rawTarget]);
-  if (rawTarget.endsWith('.js')) {
-    const base = rawTarget.slice(0, -3);
-    candidates.add(`${base}.ts`);
-    candidates.add(`${base}.tsx`);
-  }
-  for (const ext of ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']) {
-    candidates.add(`${rawTarget}${ext}`);
-    candidates.add(toPosix(path.posix.join(rawTarget, `index${ext}`)));
-  }
-
-  for (const candidate of candidates) {
-    if (fileSet.has(candidate)) return candidate;
-  }
-  return undefined;
 }
 
 function resolvePythonImport(
@@ -229,6 +190,7 @@ export async function buildImportGraph(
   const targetFiles = files.filter((f) => GRAPH_EXTS.has(f.ext));
 
   // Pre-index Java class paths and Go package directories for O(1) lookup
+  const resolveJs = createJsResolver(files);
   const javaSuffixMap = new Map<string, string>();
   const goDirMap = new Map<string, string>();
   for (const f of targetFiles) {
@@ -256,7 +218,7 @@ export async function buildImportGraph(
       for (const { specifier, line } of specs) {
         let resolved: string | undefined;
         if (TS_JS_EXTS.has(file.ext)) {
-          resolved = resolveTsJsImport(file.relPath, specifier, fileSet);
+          resolved = resolveJs(file.absPath, specifier);
         } else if (file.ext === '.py') {
           resolved = resolvePythonImport(file.relPath, specifier, fileSet);
         } else if (file.ext === '.java') {
