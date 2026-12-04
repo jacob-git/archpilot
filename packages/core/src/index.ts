@@ -54,6 +54,25 @@ export {
   saveArchitectureBaseline,
 } from './baseline.js';
 export type { ArchitectureBaseline, BaselineDiffReport } from './baseline.js';
+export {
+  HISTORY_FILENAME,
+  loadAuditHistory,
+  recordAuditSnapshot,
+  summarizeAuditHistory,
+} from './history.js';
+export type { AuditHistoryEntry, AuditTrendSummary } from './history.js';
+export { analyzeEnvDrift } from './envDrift.js';
+export type { EnvDriftReport, EnvVarUsage } from './envDrift.js';
+export { buildFileImpactIndex } from './fileImpact.js';
+export type { FileImpactIndex, FileImpactInfo } from './fileImpact.js';
+export { buildMinimalContextPack } from './contextPack.js';
+export type { ContextPackDependency, MinimalContextPack } from './contextPack.js';
+export { buildWorkspaceRollup } from './rollup.js';
+export type {
+  RecurringFindingSummary,
+  WorkspaceRollup,
+  WorkspaceRollupRepo,
+} from './rollup.js';
 export { analyzeTokenBreakdown } from './tokenBreakdown.js';
 export type {
   FileTokenUsage,
@@ -62,6 +81,9 @@ export type {
 } from './tokenBreakdown.js';
 export { findUnusedDependencies } from './unusedDeps.js';
 export type { DependencyEcosystem, UnusedDependencyInfo, UnusedDepsReport } from './unusedDeps.js';
+export { diffGraphQlSchemas, diffProtoSchemas } from './contractDiff.js';
+export { analyzeSqlMigrationSafety, diffPrismaSchemas } from './dbContractDiff.js';
+export type { ContractBreakingRuleId } from './contractDiff.js';
 export { analyzeOpenApiBreakingChanges, diffOpenApiSpecs } from './openApiDiff.js';
 export type { OpenApiBreakingChange, OpenApiDiffReport } from './openApiDiff.js';
 export type {

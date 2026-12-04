@@ -26,69 +26,31 @@ import {
   showMigrationPlanner,
 } from './reports.js';
 import {
+  showAuditTrendsInspector,
   showBaselineComparisonPicker,
   showOpenApiDiffPicker,
   showOrphanFilesPicker,
   showTokenBreakdownPicker,
   showUnusedDepsPicker,
 } from './insights.js';
+import {
+  handleCopyContextPackCommand,
+  showEnvDriftInspector,
+  showWorkspaceRollupInspector,
+} from './workspaceViews.js';
+import {
+  ArchPilotImpactCodeLensProvider,
+  showFileImpactInspector,
+} from './impactCodeLens.js';
+import {
+  isTreeNode,
+  isUriLike,
+  pickWorkspaceFolder,
+  rootDirFromNode,
+  toVsCodeSeverity,
+  type CommandTarget,
+} from './workspaceHelpers.js';
 import type { FolderAudit, TreeNode } from './types.js';
-
-function toVsCodeSeverity(sev: Finding['severity']): vscode.DiagnosticSeverity {
-  if (sev === 'error') return vscode.DiagnosticSeverity.Error;
-  if (sev === 'warning') return vscode.DiagnosticSeverity.Warning;
-  return vscode.DiagnosticSeverity.Information;
-}
-
-async function pickWorkspaceFolder(placeHolder: string): Promise<string | undefined> {
-  const folders = vscode.workspace.workspaceFolders;
-  if (!folders || folders.length === 0) return undefined;
-  if (folders.length === 1) return folders[0].uri.fsPath;
-  const picked = await vscode.window.showQuickPick(
-    folders.map((f) => ({
-      label: f.name,
-      description: f.uri.fsPath,
-      fsPath: f.uri.fsPath,
-    })),
-    { placeHolder }
-  );
-  return picked?.fsPath;
-}
-
-interface UriLike {
-  fsPath: string;
-  scheme?: string;
-}
-
-type CommandTarget = TreeNode | vscode.Uri | UriLike;
-
-function isUriLike(arg: unknown): arg is UriLike {
-  return (
-    typeof arg === 'object' &&
-    arg !== null &&
-    'fsPath' in arg &&
-    typeof (arg as { fsPath: unknown }).fsPath === 'string'
-  );
-}
-
-function isTreeNode(arg: unknown): arg is TreeNode {
-  return (
-    typeof arg === 'object' &&
-    arg !== null &&
-    'kind' in arg &&
-    typeof (arg as { kind: unknown }).kind === 'string'
-  );
-}
-
-function rootDirFromNode(arg?: CommandTarget): string | undefined {
-  if (!arg) return undefined;
-  if (isUriLike(arg)) {
-    const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(arg.fsPath));
-    return folder?.uri.fsPath ?? arg.fsPath;
-  }
-  if (isTreeNode(arg) && arg.kind !== 'loading') return arg.audit.rootDir;
-  return undefined;
-}
 
 async function exists(p: string): Promise<boolean> {
   try {
@@ -156,6 +118,7 @@ async function syncAiIgnoreFiles(rootDir: string, entries: string[]): Promise<nu
 export function activate(context: vscode.ExtensionContext): void {
   const diagnostics = vscode.languages.createDiagnosticCollection('archpilot');
   const treeProvider = new ArchPilotTreeProvider();
+  const impactCodeLensProvider = new ArchPilotImpactCodeLensProvider();
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   statusBar.command = 'archpilot.refresh';
 
@@ -196,6 +159,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const applyAuditResults = (audits: FolderAudit[]): void => {
     treeProvider.setAudits(audits);
+    void impactCodeLensProvider.refreshFolders(audits.map((a) => a.rootDir));
 
     if (audits.length === 1) {
       const r = audits[0].report;
@@ -427,9 +391,26 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand('archpilot.checkOpenApiDiff', async (node?: CommandTarget) => {
-      const audit = await resolveAuditForNode(node, 'Select project folder to check OpenAPI breaking changes');
+      const audit = await resolveAuditForNode(node, 'Select project folder to check API & DB breaking changes');
       if (audit) await showOpenApiDiffPicker(audit);
     }),
+
+    vscode.commands.registerCommand('archpilot.showTrends', async (node?: CommandTarget) => {
+      const audit = await resolveAuditForNode(node, 'Select project folder to view health & cost trends');
+      if (audit) await showAuditTrendsInspector(audit);
+    }),
+
+    vscode.commands.registerCommand('archpilot.workspaceRollup', async () => {
+      await showWorkspaceRollupInspector(treeProvider.getAudits());
+    }),
+
+    vscode.languages.registerCodeLensProvider({ scheme: 'file' }, impactCodeLensProvider),
+    vscode.commands.registerCommand('archpilot.showFileImpact', showFileImpactInspector),
+    vscode.commands.registerCommand('archpilot.checkEnvDrift', async (node?: CommandTarget) => {
+      const audit = await resolveAuditForNode(node, 'Select project folder to check env var drift');
+      if (audit) await showEnvDriftInspector(audit);
+    }),
+    vscode.commands.registerCommand('archpilot.copyContextPack', handleCopyContextPackCommand),
 
     vscode.commands.registerCommand('archpilot.findOrphans', async (node?: CommandTarget) => {
       const audit = await resolveAuditForNode(node, 'Select project folder to find orphan / dead files');

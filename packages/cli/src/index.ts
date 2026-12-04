@@ -3,11 +3,13 @@ import { access, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   analyzeBlastRadius,
+  analyzeEnvDrift,
   analyzeMigration,
   analyzeOpenApiBreakingChanges,
   analyzeTokenBreakdown,
   auditRepository,
   buildArchitectureDiagram,
+  buildMinimalContextPack,
   compareAgainstBaseline,
   findOrphanFiles,
   findUnusedDependencies,
@@ -21,6 +23,8 @@ import {
   generateMigrationPlanMd,
   generatePrHandoffBrief,
   generateSmartArchPilotConfig,
+  loadAuditHistory,
+  recordAuditSnapshot,
   runDependencyAudit,
   saveArchitectureBaseline,
   type AuditReport,
@@ -160,6 +164,10 @@ async function main(): Promise<void> {
   let saveBaselineMode = false;
   let compareBaselineMode = false;
   let apiDiffMode = false;
+  let historyMode = false;
+  let recordHistoryMode = false;
+  let contextPackFile: string | undefined;
+  let envDriftMode = false;
   let diffMode = false;
   let failUnder: number | undefined;
 
@@ -207,6 +215,14 @@ async function main(): Promise<void> {
       compareBaselineMode = true;
     } else if (arg === '--api-diff') {
       apiDiffMode = true;
+    } else if (arg === '--history') {
+      historyMode = true;
+    } else if (arg === '--record-history') {
+      recordHistoryMode = true;
+    } else if (arg === '--context-pack') {
+      contextPackFile = args[++i];
+    } else if (arg === '--env-drift') {
+      envDriftMode = true;
     } else if (arg === '--diff') {
       diffMode = true;
     } else if (arg === '--fail-under') {
@@ -422,11 +438,11 @@ Options:
       console.log(JSON.stringify(res, null, 2));
     } else {
       console.log('');
-      console.log(`${BOLD}ArchPilot OpenAPI Breaking-Change Diff${RESET}  ${DIM}(vs ${res.comparedAgainst}, ${res.specsChecked} specs checked)${RESET}`);
+      console.log(`${BOLD}ArchPilot API & DB Breaking-Change Diff${RESET}  ${DIM}(OpenAPI · GraphQL · Protobuf · Prisma/SQL vs ${res.comparedAgainst}, ${res.specsChecked} contracts checked)${RESET}`);
       if (res.specsChecked === 0) {
-        console.log('No OpenAPI / Swagger specs found in this repository.');
+        console.log('No OpenAPI, GraphQL (.graphql/.gql), Protobuf (.proto), Prisma (.prisma), or SQL (.sql) contracts found in this repository.');
       } else if (res.breakingChanges.length === 0) {
-        console.log(`${GREEN}${BOLD}0 breaking changes detected.${RESET}${res.addedEndpoints.length > 0 ? ` (+${res.addedEndpoints.length} additive endpoints)` : ''}`);
+        console.log(`${GREEN}${BOLD}0 breaking changes detected.${RESET}${res.addedEndpoints.length > 0 ? ` (+${res.addedEndpoints.length} additive endpoints/ops)` : ''}`);
       } else {
         for (const bc of res.breakingChanges) {
           console.log(`  ${severityTag(bc.severity)} [${bc.ruleId}] ${DIM}${bc.file}${RESET}: ${bc.message}`);
@@ -436,6 +452,70 @@ Options:
     }
     if (res.breakingChanges.some((b) => b.severity === 'error')) {
       process.exitCode = 1;
+    }
+    return;
+  }
+  if (historyMode || recordHistoryMode) {
+    const summary = recordHistoryMode
+      ? await recordAuditSnapshot(resolved)
+      : await loadAuditHistory(resolved);
+    if (format === 'json') {
+      console.log(JSON.stringify(summary, null, 2));
+    } else {
+      console.log('');
+      console.log(`${BOLD}ArchPilot Health & AI Cost Trends${RESET}  ${DIM}${summary.historyPath}${RESET}`);
+      if (summary.entries.length === 0) {
+        console.log('No snapshots recorded yet. Run `archpilot . --record-history` to record your first snapshot.');
+      } else {
+        const latest = summary.latest!;
+        const sDelta = summary.entries.length > 1 ? ` (${summary.scoreDelta >= 0 ? '+' : ''}${summary.scoreDelta} pts)` : '';
+        const cDelta = summary.entries.length > 1 ? ` (${summary.monthlyCostDeltaUsd >= 0 ? '+' : ''}$${summary.monthlyCostDeltaUsd.toFixed(2)}/mo)` : '';
+        console.log(
+          `Snapshots: ${BOLD}${summary.entries.length}${RESET} · Latest Score: ${colorForScore(latest.score)}${BOLD}${latest.score}/100 (${latest.grade})${RESET}${sDelta} · AI Cost: $${(latest.monthlyCostUsd + latest.sinkRiskUsd).toFixed(2)}/mo${cDelta}`
+        );
+        for (const e of summary.entries.slice(-10)) {
+          console.log(
+            `  • ${e.timestamp.slice(0, 19).replace('T', ' ')}  Score ${String(e.score).padStart(3)}/100 (${e.grade})  $${(e.monthlyCostUsd + e.sinkRiskUsd).toFixed(2)}/mo  (${e.errors} err, ${e.warnings} warn)`
+          );
+        }
+      }
+      console.log('');
+    }
+    return;
+  }
+  if (contextPackFile) {
+    const pack = await buildMinimalContextPack(resolved, contextPackFile);
+    if (format === 'json') {
+      console.log(JSON.stringify(pack, null, 2));
+    } else {
+      console.log(pack.markdown);
+    }
+    return;
+  }
+  if (envDriftMode) {
+    const res = await analyzeEnvDrift(resolved);
+    if (format === 'json') {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log('');
+      console.log(`${BOLD}ArchPilot Env Var & Config Drift${RESET}  ${DIM}${res.rootDir}${RESET}`);
+      console.log(
+        `Manifest: ${res.envExamplePath ?? '(none found)'} · Used in code: ${res.usedVars.length} · Undocumented: ${res.undocumented.length === 0 ? GREEN : YELLOW}${BOLD}${res.undocumented.length}${RESET} · Unused in .env.example: ${res.unusedDocumented.length}`
+      );
+      if (res.undocumented.length > 0) {
+        console.log(`\n${YELLOW}${BOLD}Undocumented Env Vars (missing from ${res.envExamplePath ?? '.env.example'}):${RESET}`);
+        for (const u of res.undocumented) {
+          const loc = u.files[0] ? `${u.files[0].file}:${u.files[0].line}` : '';
+          console.log(`  • ${u.name} ${DIM}(${loc}${u.files.length > 1 ? ` +${u.files.length - 1} more` : ''})${RESET}`);
+        }
+      }
+      if (res.unusedDocumented.length > 0) {
+        console.log(`\n${DIM}Documented but unreferenced in code:${RESET}`);
+        for (const name of res.unusedDocumented) {
+          console.log(`  • ${name}`);
+        }
+      }
+      console.log('');
     }
     return;
   }

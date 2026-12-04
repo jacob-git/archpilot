@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import crypto from 'node:crypto';
+import { INSPECTOR_STYLES } from './reportViewStyles.js';
 
 export type Tone = 'default' | 'ok' | 'warn' | 'error' | 'info';
 
@@ -31,12 +32,22 @@ export interface InspectorSection {
   rows: InspectorRow[];
 }
 
+export interface InspectorSparkline {
+  label: string;
+  value: string;
+  delta?: string;
+  tone?: Tone;
+  points: number[];
+  labels?: string[];
+}
+
 export interface InspectorViewModel {
   viewId: string;
   tabTitle: string;
   heading: string;
   subheading?: string;
   metrics: InspectorMetric[];
+  charts?: InspectorSparkline[];
   headerActions?: InspectorAction[];
   sections: InspectorSection[];
   emptyMessage?: string;
@@ -119,203 +130,7 @@ function buildHtml(nonce: string, initialModel: InspectorViewModel, initialTabs:
 <meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<style>
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    padding: 0 24px 36px;
-    background: var(--vscode-editor-background);
-    color: var(--vscode-editor-foreground);
-    font-family: var(--vscode-font-family);
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  .tab-bar {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    overflow-x: auto;
-    padding: 10px 0 8px;
-    margin-bottom: 12px;
-    border-bottom: 1px solid var(--vscode-panel-border);
-  }
-  .tab-bar.hidden { display: none; }
-  .tab-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--vscode-descriptionForeground);
-  }
-  .tab-pill:hover {
-    background: var(--vscode-sideBar-background);
-    color: var(--vscode-editor-foreground);
-  }
-  .tab-pill.active {
-    background: var(--vscode-sideBar-background);
-    border-color: var(--vscode-panel-border);
-    color: var(--vscode-editor-foreground);
-    font-weight: 600;
-  }
-  .tab-close {
-    font-size: 13px;
-    line-height: 1;
-    opacity: 0.65;
-    padding: 0 2px;
-    border-radius: 3px;
-  }
-  .tab-close:hover { opacity: 1; background: rgba(128,128,128,0.25); }
-  .header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 0 16px;
-    border-bottom: 1px solid var(--vscode-panel-border);
-  }
-  .heading { margin: 0; font-size: 18px; font-weight: 700; }
-  .subheading { margin: 4px 0 0; color: var(--vscode-descriptionForeground); font-size: 12.5px; }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  button {
-    cursor: pointer;
-    border-radius: 5px;
-    padding: 6px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    border: 1px solid var(--vscode-panel-border);
-    background: var(--vscode-button-secondaryBackground, rgba(128,128,128,0.16));
-    color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground));
-  }
-  button:hover { opacity: 0.9; }
-  button.primary {
-    background: var(--vscode-button-background);
-    color: var(--vscode-button-foreground);
-    border-color: transparent;
-  }
-  button.row-btn {
-    padding: 3px 9px;
-    font-size: 11.5px;
-    font-weight: 500;
-  }
-  .metrics {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 10px;
-    margin: 16px 0 16px;
-  }
-  .metric-card {
-    background: var(--vscode-sideBar-background);
-    border: 1px solid var(--vscode-panel-border);
-    border-radius: 8px;
-    padding: 10px 14px;
-  }
-  .metric-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--vscode-descriptionForeground); }
-  .metric-value { font-size: 18px; font-weight: 700; margin-top: 2px; }
-  .tone-ok { color: #34d399; }
-  .tone-warn { color: #fbbf24; }
-  .tone-error { color: #f87171; }
-  .tone-info { color: #38bdf8; }
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin: 4px 0 16px;
-  }
-  .search-input {
-    flex: 1;
-    min-width: 200px;
-    max-width: 420px;
-    padding: 6px 10px;
-    border-radius: 5px;
-    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
-    background: var(--vscode-input-background, var(--vscode-sideBar-background));
-    color: var(--vscode-input-foreground, var(--vscode-editor-foreground));
-    font-family: var(--vscode-font-family);
-    font-size: 12.5px;
-    outline: none;
-  }
-  .search-input:focus {
-    border-color: var(--vscode-focusBorder, #38bdf8);
-  }
-  .filter-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .pill {
-    padding: 4px 10px;
-    border-radius: 999px;
-    font-size: 11.5px;
-    font-weight: 600;
-    background: transparent;
-    border: 1px solid var(--vscode-panel-border);
-    color: var(--vscode-descriptionForeground);
-  }
-  .pill.active {
-    background: var(--vscode-button-background);
-    color: var(--vscode-button-foreground);
-    border-color: transparent;
-  }
-  .section { margin-top: 18px; }
-  .section-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
-  .section-title { margin: 0; font-size: 14px; font-weight: 700; }
-  .section-sub { font-size: 12px; color: var(--vscode-descriptionForeground); }
-  .row-list {
-    border: 1px solid var(--vscode-panel-border);
-    border-radius: 8px;
-    overflow: hidden;
-  }
-  .row {
-    padding: 10px 14px;
-    background: var(--vscode-sideBar-background);
-    border-bottom: 1px solid var(--vscode-panel-border);
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .row:last-child { border-bottom: none; }
-  .row-main { flex: 1; min-width: 0; }
-  .row-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .row-title { font-weight: 600; word-break: break-word; font-family: var(--vscode-editor-font-family); font-size: 12.5px; }
-  .row-meta { font-size: 12px; color: var(--vscode-descriptionForeground); }
-  .row-detail { font-size: 12px; color: var(--vscode-descriptionForeground); margin-top: 3px; word-break: break-word; }
-  .badge {
-    font-size: 10.5px;
-    font-weight: 700;
-    padding: 1px 7px;
-    border-radius: 999px;
-    border: 1px solid currentColor;
-    text-transform: uppercase;
-  }
-  .bar-bg {
-    height: 5px;
-    border-radius: 3px;
-    background: var(--vscode-panel-border);
-    margin-top: 6px;
-    overflow: hidden;
-    max-width: 380px;
-  }
-  .bar-fill { height: 100%; background: #38bdf8; border-radius: 3px; }
-  .row-actions { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
-  .empty {
-    padding: 24px;
-    text-align: center;
-    border: 1px dashed var(--vscode-panel-border);
-    border-radius: 8px;
-    color: var(--vscode-descriptionForeground);
-  }
-</style>
+<style>${INSPECTOR_STYLES}</style>
 </head>
 <body>
 <div id="tabs" class="tab-bar hidden"></div>
@@ -433,6 +248,101 @@ function buildHtml(nonce: string, initialModel: InspectorViewModel, initialTabs:
         grid.appendChild(card);
       }
       chrome.appendChild(grid);
+    }
+
+    if (currentModel.charts && currentModel.charts.length > 0) {
+      const chartGrid = document.createElement('div');
+      chartGrid.className = 'charts';
+      const strokeByTone = {
+        ok: '#34d399',
+        warn: '#fbbf24',
+        error: '#f87171',
+        info: '#38bdf8',
+        default: '#38bdf8',
+      };
+      for (const ch of currentModel.charts) {
+        const card = document.createElement('div');
+        card.className = 'chart-card';
+
+        const head = document.createElement('div');
+        head.className = 'chart-head';
+        const lbl = document.createElement('span');
+        lbl.className = 'chart-label';
+        lbl.textContent = ch.label;
+        const right = document.createElement('span');
+        const val = document.createElement('span');
+        val.className = 'chart-val ' + toneClass(ch.tone);
+        val.textContent = ch.value;
+        right.appendChild(val);
+        if (ch.delta) {
+          const d = document.createElement('span');
+          d.className = 'chart-delta ' + toneClass(ch.tone);
+          d.textContent = ch.delta;
+          right.appendChild(d);
+        }
+        head.appendChild(lbl);
+        head.appendChild(right);
+        card.appendChild(head);
+
+        const pts = (ch.points && ch.points.length > 0) ? ch.points : [0];
+        const min = Math.min(...pts);
+        const max = Math.max(...pts);
+        const span = max - min || 1;
+        const w = 220;
+        const h = 48;
+        const pad = 4;
+        const coords = pts.map((v, idx) => {
+          const x = pts.length === 1 ? w / 2 : pad + (idx / (pts.length - 1)) * (w - pad * 2);
+          const y = h - pad - ((v - min) / span) * (h - pad * 2);
+          return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+        });
+
+        const color = strokeByTone[ch.tone || 'default'] || '#38bdf8';
+        const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svgEl.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+        svgEl.setAttribute('class', 'chart-svg');
+
+        if (coords.length > 1) {
+          const polyPts = coords.map((c) => c[0] + ',' + c[1]).join(' ');
+          const areaPts = coords[0][0] + ',' + h + ' ' + polyPts + ' ' + coords[coords.length - 1][0] + ',' + h;
+          const area = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+          area.setAttribute('points', areaPts);
+          area.setAttribute('fill', color);
+          area.setAttribute('fill-opacity', '0.14');
+          svgEl.appendChild(area);
+
+          const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+          line.setAttribute('points', polyPts);
+          line.setAttribute('fill', 'none');
+          line.setAttribute('stroke', color);
+          line.setAttribute('stroke-width', '2');
+          line.setAttribute('stroke-linejoin', 'round');
+          line.setAttribute('stroke-linecap', 'round');
+          svgEl.appendChild(line);
+        }
+
+        const lastPt = coords[coords.length - 1];
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('cx', String(lastPt[0]));
+        dot.setAttribute('cy', String(lastPt[1]));
+        dot.setAttribute('r', '3.5');
+        dot.setAttribute('fill', color);
+        svgEl.appendChild(dot);
+        card.appendChild(svgEl);
+
+        const foot = document.createElement('div');
+        foot.className = 'chart-foot';
+        const leftLbl = document.createElement('span');
+        leftLbl.textContent = (ch.labels && ch.labels[0]) ? ch.labels[0] : 'Min: ' + min;
+        const rightLbl = document.createElement('span');
+        rightLbl.textContent = (ch.labels && ch.labels.length > 1) ? ch.labels[ch.labels.length - 1] : 'Max: ' + max;
+        foot.appendChild(leftLbl);
+        foot.appendChild(rightLbl);
+        card.appendChild(foot);
+
+        chartGrid.appendChild(card);
+      }
+      chrome.appendChild(chartGrid);
     }
   }
 

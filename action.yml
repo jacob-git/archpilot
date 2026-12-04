@@ -87,7 +87,7 @@ runs:
           try {
             const api = JSON.parse(rawApi);
             if (api && api.specsChecked > 0) {
-              const lines = ['### OpenAPI Breaking-Change Diff'];
+              const lines = ['### API Contract Breaking-Change Diff (OpenAPI · GraphQL · Protobuf)'];
               if (!api.breakingChanges || api.breakingChanges.length === 0) {
                 lines.push(`No breaking API changes across ${api.specsChecked} spec(s).`);
               } else {

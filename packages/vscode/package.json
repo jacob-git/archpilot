@@ -2,7 +2,7 @@
   "name": "archpilot-studio",
   "displayName": "ArchPilot",
   "description": "Executable architecture guardrails and AI-readiness auditor for VS Code, Cursor, and Windsurf",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "publisher": "Pallattu",
   "icon": "media/icon.png",
   "galleryBanner": {
@@ -58,6 +58,11 @@
           "type": "string",
           "default": "",
           "description": "Optional npm registry URL for dependency CVE audits (e.g., https://registry.npmjs.org). Leave empty to use your default registry with automatic fallback to public npmjs.org."
+        },
+        "archpilot.enableImpactCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a subtle CodeLens at the top of shared files reporting downstream dependents and matching tests."
         }
       }
     },
@@ -249,9 +254,33 @@
       },
       {
         "command": "archpilot.checkOpenApiDiff",
-        "title": "Check OpenAPI Breaking Changes",
+        "title": "Check API & DB Breaking Changes",
         "category": "ArchPilot",
         "icon": "$(git-compare)"
+      },
+      {
+        "command": "archpilot.showTrends",
+        "title": "View Health & Cost Trends",
+        "category": "ArchPilot",
+        "icon": "$(graph-line)"
+      },
+      {
+        "command": "archpilot.workspaceRollup",
+        "title": "Workspace Executive Rollup",
+        "category": "ArchPilot",
+        "icon": "$(dashboard)"
+      },
+      {
+        "command": "archpilot.copyContextPack",
+        "title": "Copy Minimal AI Context Pack",
+        "category": "ArchPilot",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "archpilot.checkEnvDrift",
+        "title": "Check Env Var & Config Drift",
+        "category": "ArchPilot",
+        "icon": "$(symbol-variable)"
       }
     ],
     "submenus": [
@@ -279,6 +308,18 @@
           "submenu": "archpilot.explorerMenu",
           "when": "explorerResourceIsRoot",
           "group": "7_modification@10"
+        },
+        {
+          "command": "archpilot.copyContextPack",
+          "when": "!explorerResourceIsFolder",
+          "group": "7_modification@11"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "archpilot.copyContextPack",
+          "when": "editorTextFocus",
+          "group": "navigation@99"
         }
       ],
       "archpilot.explorerMenu": [
@@ -325,6 +366,11 @@
           "command": "archpilot.openGraph",
           "when": "view == archpilot.auditView",
           "group": "navigation@2"
+        },
+        {
+          "command": "archpilot.workspaceRollup",
+          "when": "view == archpilot.auditView",
+          "group": "navigation@3"
         },
         {
           "command": "archpilot.checkBlastRadius",
@@ -469,6 +515,16 @@
           "command": "archpilot.checkOpenApiDiff",
           "when": "viewItem =~ /^archpilot\\.project(\\b|$)/ || explorerResourceIsRoot",
           "group": "1_audit@6"
+        },
+        {
+          "command": "archpilot.showTrends",
+          "when": "viewItem =~ /^archpilot\\.project(\\b|$)/ || explorerResourceIsRoot",
+          "group": "1_audit@7"
+        },
+        {
+          "command": "archpilot.checkEnvDrift",
+          "when": "viewItem =~ /^archpilot\\.project(\\b|$)/ || explorerResourceIsRoot",
+          "group": "1_audit@8"
         }
       ],
       "archpilot.optimize": [
@@ -558,7 +614,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@archpilot/core": "1.2.0"
+    "@archpilot/core": "1.3.0"
   },
   "devDependencies": {
     "@types/vscode": "^1.85.0",

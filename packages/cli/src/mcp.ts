@@ -2,11 +2,13 @@ import { createInterface } from 'node:readline';
 import path from 'node:path';
 import {
   analyzeBlastRadius,
+  analyzeEnvDrift,
   analyzeMigration,
   analyzeOpenApiBreakingChanges,
   analyzeTokenBreakdown,
   auditRepository,
   buildArchitectureDiagram,
+  buildMinimalContextPack,
   compareAgainstBaseline,
   findOrphanFiles,
   findUnusedDependencies,
@@ -15,6 +17,8 @@ import {
   generateMermaidDiagram,
   generateMigrationPlanMd,
   generatePrHandoffBrief,
+  loadAuditHistory,
+  recordAuditSnapshot,
   runDependencyAudit,
   saveArchitectureBaseline,
   suggestMigrationPlaybooks,
@@ -210,7 +214,7 @@ const TOOLS = [
   {
     name: 'check_openapi_diff',
     description:
-      'Compare modified OpenAPI/Swagger specs against git HEAD / main to detect breaking API changes (removed endpoints/methods/2xx responses, removed schema properties, newly required fields).',
+      'Compare modified OpenAPI/Swagger, GraphQL (.graphql/.gql), Protobuf/gRPC (.proto), Prisma (.prisma), and SQL (.sql) contracts/migrations against git HEAD / main to detect breaking changes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -253,6 +257,62 @@ const TOOLS = [
         npmRegistry: {
           type: 'string',
           description: 'Optional custom npm registry URL for npm audit.',
+        },
+      },
+    },
+  },
+  {
+    name: 'get_audit_history',
+    description:
+      'Load recorded architecture score and AI token-cost trend history from .archpilot-history.json (or record a fresh snapshot when record=true).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: {
+          type: 'string',
+          description: 'Repository root path (defaults to current working directory).',
+        },
+        record: {
+          type: 'boolean',
+          description: 'If true, runs an audit and appends a fresh snapshot to .archpilot-history.json.',
+        },
+      },
+    },
+  },
+  {
+    name: 'get_context_pack',
+    description:
+      'Build a minimal, token-budgeted AI context pack for a single target file (target source + direct dependency public signatures + downstream dependents + applicable archpilot.json boundary rules).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: {
+          type: 'string',
+          description: 'Repository root path (defaults to current working directory).',
+        },
+        file: {
+          type: 'string',
+          description: 'Repo-relative or absolute path to the target file.',
+        },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'json'],
+          description: 'Output format: markdown (default) or json.',
+        },
+      },
+      required: ['file'],
+    },
+  },
+  {
+    name: 'check_env_drift',
+    description:
+      'Scan source files for environment variable usages (JS/TS, Python, Go, Java, Rust) and compare against .env.example to catch undocumented or stale config keys.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: {
+          type: 'string',
+          description: 'Repository root path (defaults to current working directory).',
         },
       },
     },
@@ -421,6 +481,42 @@ async function handleToolCall(
     };
   }
 
+  if (name === 'get_audit_history') {
+    const summary = args.record === true
+      ? await recordAuditSnapshot(repoPath)
+      : await loadAuditHistory(repoPath);
+    return {
+      content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }],
+    };
+  }
+
+  if (name === 'get_context_pack') {
+    const targetFile = typeof args.file === 'string' ? args.file.trim() : '';
+    if (!targetFile) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: 'Missing required argument: file' }],
+      };
+    }
+    const pack = await buildMinimalContextPack(repoPath, targetFile);
+    const fmt = args.format === 'json' ? 'json' : 'markdown';
+    return {
+      content: [
+        {
+          type: 'text',
+          text: fmt === 'json' ? JSON.stringify(pack, null, 2) : pack.markdown,
+        },
+      ],
+    };
+  }
+
+  if (name === 'check_env_drift') {
+    const report = await analyzeEnvDrift(repoPath);
+    return {
+      content: [{ type: 'text', text: JSON.stringify(report, null, 2) }],
+    };
+  }
+
   return {
     isError: true,
     content: [{ type: 'text', text: `Unknown tool: ${name}` }],
@@ -454,7 +550,7 @@ export async function runMcpServer(): Promise<void> {
           result: {
             protocolVersion: '2024-11-05',
             capabilities: { tools: {} },
-            serverInfo: { name: 'archpilot', version: '1.2.0' },
+            serverInfo: { name: 'archpilot', version: '1.3.0' },
           },
         });
       } else if (req.method === 'ping') {

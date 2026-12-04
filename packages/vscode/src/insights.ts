@@ -8,10 +8,18 @@ import {
   compareAgainstBaseline,
   findOrphanFiles,
   findUnusedDependencies,
+  HISTORY_FILENAME,
+  loadAuditHistory,
+  recordAuditSnapshot,
   saveArchitectureBaseline,
 } from '@archpilot/core';
 import type { FolderAudit } from './types.js';
-import { openInspectorPanel, type InspectorSection, type InspectorViewModel } from './reportView.js';
+import {
+  openInspectorPanel,
+  type InspectorSection,
+  type InspectorSparkline,
+  type InspectorViewModel,
+} from './reportView.js';
 
 async function fileExists(p: string): Promise<boolean> {
   try {
@@ -387,8 +395,15 @@ export async function showUnusedDepsPicker(audit: FolderAudit): Promise<void> {
 
 export async function showOpenApiDiffPicker(audit: FolderAudit): Promise<void> {
   const res = await analyzeOpenApiBreakingChanges(audit.rootDir);
+  const kindParts: string[] = [];
+  if (res.specsByKind?.openapi) kindParts.push(`${res.specsByKind.openapi} OpenAPI`);
+  if (res.specsByKind?.graphql) kindParts.push(`${res.specsByKind.graphql} GraphQL`);
+  if (res.specsByKind?.protobuf) kindParts.push(`${res.specsByKind.protobuf} Protobuf`);
+  if (res.specsByKind?.database) kindParts.push(`${res.specsByKind.database} DB/SQL`);
+  const kindSummary = kindParts.length > 0 ? ` (${kindParts.join(' · ')})` : '';
+
   const mdSummary = [
-    `### OpenAPI Breaking Changes (${audit.name} vs \`${res.comparedAgainst}\`)`,
+    `### API Contract Breaking Changes (${audit.name} vs \`${res.comparedAgainst}\`)`,
     '',
     ...res.breakingChanges.map(
       (bc) => `- **[${bc.severity.toUpperCase()} / ${bc.ruleId}]** \`${bc.file}\`: ${bc.message} (${bc.suggestion})`
@@ -398,13 +413,13 @@ export async function showOpenApiDiffPicker(audit: FolderAudit): Promise<void> {
   openInspectorPanel(
     {
       viewId: `openapi-diff-${audit.rootDir}`,
-      tabTitle: `OpenAPI Diff: ${audit.name}`,
-      heading: `OpenAPI Breaking-Change Diff: ${audit.name}`,
-      subheading: `Compared against git ${res.comparedAgainst}`,
+      tabTitle: `API Diff: ${audit.name}`,
+      heading: `API Contract Breaking-Change Diff: ${audit.name}`,
+      subheading: `OpenAPI · GraphQL · Protobuf · Prisma/SQL — compared against git ${res.comparedAgainst}${kindSummary}`,
       metrics: [
-        { label: 'Specs Checked', value: String(res.specsChecked) },
+        { label: 'Contracts Checked', value: String(res.specsChecked) },
         { label: 'Breaking Changes', value: String(res.breakingChanges.length), tone: res.breakingChanges.length > 0 ? 'error' : 'ok' },
-        { label: 'Added Endpoints', value: `+${res.addedEndpoints.length}`, tone: 'ok' },
+        { label: 'Additive Ops', value: `+${res.addedEndpoints.length}`, tone: 'ok' },
       ],
       headerActions:
         res.breakingChanges.length > 0
@@ -415,8 +430,8 @@ export async function showOpenApiDiffPicker(audit: FolderAudit): Promise<void> {
           : [],
       emptyMessage:
         res.specsChecked === 0
-          ? `No OpenAPI / Swagger specification files found in ${audit.name}.`
-          : `0 breaking changes detected across ${res.specsChecked} spec${res.specsChecked === 1 ? '' : 's'}.`,
+          ? `No OpenAPI, GraphQL (.graphql/.gql), Protobuf (.proto), Prisma (.prisma), or SQL (.sql) contracts found in ${audit.name}.`
+          : `0 breaking changes detected across ${res.specsChecked} contract${res.specsChecked === 1 ? '' : 's'}${kindSummary}.`,
       sections: [
         {
           title: `Breaking Changes (${res.breakingChanges.length})`,
@@ -429,7 +444,7 @@ export async function showOpenApiDiffPicker(audit: FolderAudit): Promise<void> {
           })),
         },
         {
-          title: `Additive Endpoints (${res.addedEndpoints.length})`,
+          title: `Additive Endpoints & Operations (${res.addedEndpoints.length})`,
           rows: res.addedEndpoints.map((ep) => ({
             title: ep,
             badge: { text: 'Added', tone: 'ok' },
@@ -440,15 +455,129 @@ export async function showOpenApiDiffPicker(audit: FolderAudit): Promise<void> {
     async (actionId, payload) => {
       if (actionId === 'copySummary') {
         await vscode.env.clipboard.writeText(mdSummary);
-        void vscode.window.showInformationMessage('Copied OpenAPI breaking-change summary to clipboard.');
+        void vscode.window.showInformationMessage('Copied API contract breaking-change summary to clipboard.');
       } else if (actionId === 'aiChat') {
         await sendToAiChat(
-          `Please help resolve or safely version these OpenAPI breaking changes in **${audit.name}**:\n\n${mdSummary}`,
-          'OpenAPI review'
+          `Please help resolve or safely version these API contract breaking changes in **${audit.name}**:\n\n${mdSummary}`,
+          'API contract review'
         );
       } else if (actionId === 'open' && payload) {
         await openRelFile(audit.rootDir, payload);
       }
     }
   );
+}
+
+export async function showAuditTrendsInspector(audit: FolderAudit): Promise<void> {
+  const buildModel = async (recordNow: boolean): Promise<InspectorViewModel> => {
+    const existing = await loadAuditHistory(audit.rootDir);
+    const summary =
+      recordNow || existing.entries.length === 0
+        ? await recordAuditSnapshot(audit.rootDir, audit.report)
+        : existing;
+
+    const entries = summary.entries;
+    const latest = summary.latest;
+    const fmtDate = (iso: string) => iso.slice(0, 10);
+    const labels = entries.map((e) => fmtDate(e.timestamp));
+
+    const scorePts = entries.map((e) => e.score);
+    const costPts = entries.map((e) => Number((e.monthlyCostUsd + e.sinkRiskUsd).toFixed(2)));
+    const findingPts = entries.map((e) => e.errors + e.warnings);
+
+    const scoreDeltaStr =
+      entries.length > 1 ? `${summary.scoreDelta >= 0 ? '+' : ''}${summary.scoreDelta} pts` : 'Initial';
+    const costDeltaStr =
+      entries.length > 1
+        ? `${summary.monthlyCostDeltaUsd >= 0 ? '+' : ''}$${summary.monthlyCostDeltaUsd.toFixed(2)}/mo`
+        : 'Initial';
+    const findDeltaStr =
+      entries.length > 1 ? `${summary.findingsDelta >= 0 ? '+' : ''}${summary.findingsDelta}` : 'Initial';
+
+    const charts: InspectorSparkline[] = [
+      {
+        label: 'Architecture Score',
+        value: latest ? `${latest.score}/100` : '—',
+        delta: scoreDeltaStr,
+        tone: summary.scoreDelta < 0 ? 'error' : 'ok',
+        points: scorePts,
+        labels,
+      },
+      {
+        label: 'AI Token Cost ($/mo/dev)',
+        value: latest ? `$${(latest.monthlyCostUsd + latest.sinkRiskUsd).toFixed(2)}` : '—',
+        delta: costDeltaStr,
+        tone: summary.monthlyCostDeltaUsd > 0 ? 'warn' : 'ok',
+        points: costPts,
+        labels,
+      },
+      {
+        label: 'Open Findings',
+        value: latest ? String(latest.errors + latest.warnings) : '—',
+        delta: findDeltaStr,
+        tone: summary.findingsDelta > 0 ? 'error' : 'info',
+        points: findingPts,
+        labels,
+      },
+    ];
+
+    return {
+      viewId: `trends-${audit.rootDir}`,
+      tabTitle: `Trends: ${audit.name}`,
+      heading: `Architecture & AI Cost Trends: ${audit.name}`,
+      subheading: `${entries.length} recorded snapshot${entries.length === 1 ? '' : 's'} in ${HISTORY_FILENAME}`,
+      metrics: [
+        {
+          label: 'Current Score',
+          value: latest ? `${latest.score}/100 (${latest.grade})` : '—',
+          tone: latest && latest.score >= 85 ? 'ok' : latest && latest.score >= 65 ? 'warn' : 'error',
+        },
+        {
+          label: 'Score Delta',
+          value: scoreDeltaStr,
+          tone: summary.scoreDelta > 0 ? 'ok' : summary.scoreDelta < 0 ? 'error' : 'info',
+        },
+        {
+          label: 'Monthly AI Cost',
+          value: latest ? `$${(latest.monthlyCostUsd + latest.sinkRiskUsd).toFixed(2)}/mo` : '—',
+          tone: summary.monthlyCostDeltaUsd > 0 ? 'warn' : 'ok',
+        },
+        {
+          label: 'Snapshots',
+          value: String(entries.length),
+          tone: 'info',
+        },
+      ],
+      charts,
+      headerActions: [
+        { id: 'record', label: 'Record Snapshot Now', primary: true },
+        { id: 'openHistory', label: `Open ${HISTORY_FILENAME}` },
+      ],
+      emptyMessage: `No snapshots recorded yet. Click "Record Snapshot Now" to start tracking trends.`,
+      sections: [
+        {
+          title: `Snapshot History (${entries.length})`,
+          subtitle: 'Newest first',
+          rows: [...entries].reverse().map((e) => ({
+            title: e.timestamp.replace('T', ' ').slice(0, 19) + ' UTC',
+            badge: {
+              text: `${e.score}/100 (${e.grade})`,
+              tone: e.score >= 85 ? 'ok' : e.score >= 65 ? 'warn' : 'error',
+            },
+            meta: `$${(e.monthlyCostUsd + e.sinkRiskUsd).toFixed(2)}/mo · ~${e.alwaysOnTokens.toLocaleString('en-US')} always-on tok`,
+            detail: `${e.errors} errors, ${e.warnings} warnings across ${e.filesScanned} files`,
+          })),
+        },
+      ],
+    };
+  };
+
+  openInspectorPanel(await buildModel(false), async (actionId) => {
+    if (actionId === 'record') {
+      return buildModel(true);
+    }
+    if (actionId === 'openHistory') {
+      await openRelFile(audit.rootDir, HISTORY_FILENAME);
+    }
+  });
 }

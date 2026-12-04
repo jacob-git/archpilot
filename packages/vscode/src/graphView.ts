@@ -76,6 +76,28 @@ function renderWebviewHtml(diagram: ArchitectureDiagramData, scoreLabel: string)
     cursor: pointer;
   }
   button:hover { background: #334155; }
+  button.active {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #f8fafc;
+  }
+  .filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 16px;
+    background: #0b1120;
+    border-bottom: 1px solid #1e293b;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: #94a3b8;
+  }
+  .filter-bar button {
+    padding: 3px 9px;
+    font-size: 11px;
+    border-radius: 999px;
+  }
+  .filter-sep { width: 1px; height: 16px; background: #1e293b; margin: 0 4px; }
   main { flex: 1; display: flex; position: relative; overflow: hidden; }
   #canvasWrap {
     flex: 1;
@@ -154,6 +176,15 @@ function renderWebviewHtml(diagram: ArchitectureDiagramData, scoreLabel: string)
       <button id="refreshBtn">Refresh</button>
     </div>
   </header>
+  <div class="filter-bar">
+    <span>Filter:</span>
+    <button id="filterAllBtn" class="active">All</button>
+    <button id="filterCyclesBtn">Cycles Only (${data.cycles.length})</button>
+    <button id="filterViolationsBtn">Violations Only (${violationEdges})</button>
+    <span class="filter-sep"></span>
+    <button id="toggleExtBtn" class="active">External Systems (${diagram.externalSystems.length})</button>
+    <button id="clearFocusBtn" style="display:none;">Clear Blast-Radius Focus</button>
+  </div>
   <main>
     <div id="canvasWrap">
       <svg id="graphSvg">
@@ -221,6 +252,39 @@ function renderWebviewHtml(diagram: ArchitectureDiagramData, scoreLabel: string)
   let tx = 0;
   let ty = 0;
   let selectedId = null;
+  let filterMode = 'all'; // 'all' | 'cycles' | 'violations'
+  let showExternal = true;
+
+  function computeBlastRadius(startId) {
+    const upstream = new Set();
+    const downstream = new Set();
+    if (!startId) return { upstream, downstream };
+
+    // Upstream: modules that transitively depend on startId (edge.to === cur -> edge.from)
+    const upQueue = [startId];
+    while (upQueue.length > 0) {
+      const cur = upQueue.shift();
+      for (const e of data.edges) {
+        if (e.to === cur && e.from !== startId && !upstream.has(e.from)) {
+          upstream.add(e.from);
+          upQueue.push(e.from);
+        }
+      }
+    }
+
+    // Downstream: modules that startId transitively depends on (edge.from === cur -> edge.to)
+    const downQueue = [startId];
+    while (downQueue.length > 0) {
+      const cur = downQueue.shift();
+      for (const e of data.edges) {
+        if (e.from === cur && e.to !== startId && !downstream.has(e.to)) {
+          downstream.add(e.to);
+          downQueue.push(e.to);
+        }
+      }
+    }
+    return { upstream, downstream };
+  }
 
   function applyTransform() {
     viewport.setAttribute('transform', 'translate(' + tx + ',' + ty + ') scale(' + scale + ')');
@@ -230,7 +294,33 @@ function renderWebviewHtml(diagram: ArchitectureDiagramData, scoreLabel: string)
     edgesLayer.replaceChildren();
     nodesLayer.replaceChildren();
 
-    for (const e of data.edges) {
+    const clearBtn = document.getElementById('clearFocusBtn');
+    if (clearBtn) clearBtn.style.display = selectedId ? 'inline-block' : 'none';
+
+    const blast = computeBlastRadius(selectedId);
+    const focusSet = selectedId ? new Set([selectedId, ...blast.upstream, ...blast.downstream]) : null;
+
+    const visibleEdges = data.edges.filter((e) => {
+      if (filterMode === 'cycles') return Boolean(e.isCycle);
+      if (filterMode === 'violations') return Boolean(e.isViolation);
+      return true;
+    });
+
+    const visibleNodeIds = new Set();
+    if (filterMode === 'all') {
+      for (const n of data.nodes) visibleNodeIds.add(n.id);
+    } else {
+      for (const e of visibleEdges) {
+        visibleNodeIds.add(e.from);
+        visibleNodeIds.add(e.to);
+      }
+      for (const n of data.nodes) {
+        if (filterMode === 'cycles' && n.inCycle) visibleNodeIds.add(n.id);
+        if (filterMode === 'violations' && n.hasViolation) visibleNodeIds.add(n.id);
+      }
+    }
+
+    for (const e of visibleEdges) {
       const p1 = positions.get(e.from);
       const p2 = positions.get(e.to);
       if (!p1 || !p2) continue;
@@ -250,11 +340,13 @@ function renderWebviewHtml(diagram: ArchitectureDiagramData, scoreLabel: string)
       const cy = (sy + ey) / 2 + (dx / dist) * 24;
 
       const isBad = e.isViolation || e.isCycle;
+      const inFocus = !focusSet || (focusSet.has(e.from) && focusSet.has(e.to));
+      const isUpstreamEdge = Boolean(selectedId && (e.to === selectedId || blast.upstream.has(e.to)) && blast.upstream.has(e.from));
       const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       pathEl.setAttribute('d', 'M ' + sx + ' ' + sy + ' Q ' + cx + ' ' + cy + ' ' + ex + ' ' + ey);
       pathEl.setAttribute('fill', 'none');
-      pathEl.setAttribute('stroke', isBad ? '#f87171' : '#38bdf8');
-      pathEl.setAttribute('stroke-opacity', isBad ? '0.9' : '0.45');
+      pathEl.setAttribute('stroke', isBad ? '#f87171' : isUpstreamEdge ? '#fbbf24' : '#38bdf8');
+      pathEl.setAttribute('stroke-opacity', !inFocus ? '0.08' : isBad || selectedId ? '0.92' : '0.45');
       pathEl.setAttribute('stroke-width', String(Math.min(4, 1.4 + Math.log2(e.weight + 1))));
       if (isBad) pathEl.setAttribute('stroke-dasharray', '6 4');
       pathEl.setAttribute('marker-end', isBad ? 'url(#arrow-bad)' : 'url(#arrow-clean)');
@@ -262,67 +354,85 @@ function renderWebviewHtml(diagram: ArchitectureDiagramData, scoreLabel: string)
     }
 
     // Draw external system edges & nodes
-    for (const ext of data.externalSystems || []) {
-      const p2 = positions.get(ext.id);
-      if (!p2) continue;
-      for (const modId of ext.usedByModules) {
-        const p1 = positions.get(modId);
-        if (!p1) continue;
-        const x1 = p1.x + NODE_W;
-        const y1 = p1.y + NODE_H / 2;
-        const x2 = p2.x;
-        const y2 = p2.y + 26;
-        const cx = (x1 + x2) / 2;
-        const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        pathEl.setAttribute('d', 'M ' + x1 + ' ' + y1 + ' Q ' + cx + ' ' + y1 + ' ' + x2 + ' ' + y2);
-        pathEl.setAttribute('fill', 'none');
-        pathEl.setAttribute('stroke', '#a78bfa');
-        pathEl.setAttribute('stroke-opacity', '0.65');
-        pathEl.setAttribute('stroke-width', '1.6');
-        pathEl.setAttribute('stroke-dasharray', '4 3');
-        edgesLayer.appendChild(pathEl);
+    if (showExternal && filterMode === 'all') {
+      for (const ext of data.externalSystems || []) {
+        const p2 = positions.get(ext.id);
+        if (!p2) continue;
+        const extInFocus = !focusSet || ext.usedByModules.some((m) => focusSet.has(m));
+        for (const modId of ext.usedByModules) {
+          const p1 = positions.get(modId);
+          if (!p1) continue;
+          const x1 = p1.x + NODE_W;
+          const y1 = p1.y + NODE_H / 2;
+          const x2 = p2.x;
+          const y2 = p2.y + 26;
+          const cx = (x1 + x2) / 2;
+          const edgeFocus = !focusSet || focusSet.has(modId);
+          const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          pathEl.setAttribute('d', 'M ' + x1 + ' ' + y1 + ' Q ' + cx + ' ' + y1 + ' ' + x2 + ' ' + y2);
+          pathEl.setAttribute('fill', 'none');
+          pathEl.setAttribute('stroke', '#a78bfa');
+          pathEl.setAttribute('stroke-opacity', edgeFocus ? '0.65' : '0.08');
+          pathEl.setAttribute('stroke-width', '1.6');
+          pathEl.setAttribute('stroke-dasharray', '4 3');
+          edgesLayer.appendChild(pathEl);
+        }
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('transform', 'translate(' + p2.x + ',' + p2.y + ')');
+        if (!extInFocus) g.setAttribute('opacity', '0.18');
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('width', '175');
+        rect.setAttribute('height', '52');
+        rect.setAttribute('rx', '26');
+        rect.setAttribute('fill', '#1e1b4b');
+        rect.setAttribute('stroke', '#a78bfa');
+        rect.setAttribute('stroke-width', '1.5');
+        g.appendChild(rect);
+
+        const title = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        title.setAttribute('x', '16');
+        title.setAttribute('y', '22');
+        title.setAttribute('fill', '#f5f3ff');
+        title.setAttribute('font-size', '12');
+        title.setAttribute('font-weight', '600');
+        title.textContent = ext.label;
+        g.appendChild(title);
+
+        const sub = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        sub.setAttribute('x', '16');
+        sub.setAttribute('y', '39');
+        sub.setAttribute('fill', '#c4b5fd');
+        sub.setAttribute('font-size', '10');
+        sub.textContent = ext.kind + ' · ' + ext.usedByModules.length + ' module(s)';
+        g.appendChild(sub);
+        nodesLayer.appendChild(g);
       }
-
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.setAttribute('transform', 'translate(' + p2.x + ',' + p2.y + ')');
-      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      rect.setAttribute('width', '175');
-      rect.setAttribute('height', '52');
-      rect.setAttribute('rx', '26');
-      rect.setAttribute('fill', '#1e1b4b');
-      rect.setAttribute('stroke', '#a78bfa');
-      rect.setAttribute('stroke-width', '1.5');
-      g.appendChild(rect);
-
-      const title = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      title.setAttribute('x', '16');
-      title.setAttribute('y', '22');
-      title.setAttribute('fill', '#f5f3ff');
-      title.setAttribute('font-size', '12');
-      title.setAttribute('font-weight', '600');
-      title.textContent = ext.label;
-      g.appendChild(title);
-
-      const sub = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      sub.setAttribute('x', '16');
-      sub.setAttribute('y', '39');
-      sub.setAttribute('fill', '#c4b5fd');
-      sub.setAttribute('font-size', '10');
-      sub.textContent = ext.kind + ' · ' + ext.usedByModules.length + ' module(s)';
-      g.appendChild(sub);
-      nodesLayer.appendChild(g);
     }
 
     for (const n of data.nodes) {
+      if (!visibleNodeIds.has(n.id)) continue;
       const pos = positions.get(n.id);
       if (!pos) continue;
       const isBad = n.hasViolation || n.inCycle;
       const isHeavy = !isBad && n.estimatedTokens > 25000;
-      const stroke = isBad ? '#f87171' : isHeavy ? '#fbbf24' : selectedId === n.id ? '#34d399' : '#38bdf8';
+      const isUpstream = blast.upstream.has(n.id);
+      const isFocusDimmed = Boolean(focusSet && !focusSet.has(n.id));
+      const stroke =
+        selectedId === n.id
+          ? '#34d399'
+          : isUpstream
+            ? '#fbbf24'
+            : isBad
+              ? '#f87171'
+              : isHeavy
+                ? '#fbbf24'
+                : '#38bdf8';
 
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       g.setAttribute('class', 'node-box');
       g.setAttribute('transform', 'translate(' + pos.x + ',' + pos.y + ')');
+      if (isFocusDimmed) g.setAttribute('opacity', '0.18');
 
       const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
       rect.setAttribute('width', String(NODE_W));
@@ -427,10 +537,11 @@ function renderWebviewHtml(diagram: ArchitectureDiagramData, scoreLabel: string)
       card.append(l, v);
       grid.appendChild(card);
     };
+    const blast = computeBlastRadius(n.id);
     addMetric('Files', String(n.fileCount));
     addMetric('Est. Tokens', '~' + n.estimatedTokens.toLocaleString());
-    addMetric('Depends On', String(outgoing.length));
-    addMetric('Used By', String(incoming.length));
+    addMetric('Blast Radius', String(blast.upstream.size) + ' upstream');
+    addMetric('Dependencies', String(blast.downstream.size) + ' downstream');
     inspector.appendChild(grid);
 
     const addSection = (titleText) => {
@@ -454,25 +565,64 @@ function renderWebviewHtml(diagram: ArchitectureDiagramData, scoreLabel: string)
     if (outgoing.length > 0) {
       addSection('Outgoing Dependencies');
       for (const e of outgoing) {
-        const row = document.createElement('div');
-        row.style.marginBottom = '4px';
-        row.style.color = e.isViolation || e.isCycle ? '#f87171' : '#cbd5e1';
+        const row = document.createElement('a');
+        row.className = 'file-link';
+        row.style.color = e.isViolation || e.isCycle ? '#f87171' : '#38bdf8';
         row.textContent = '→ ' + e.to + ' (' + e.weight + ')';
+        row.addEventListener('click', () => {
+          const target = data.nodes.find((nd) => nd.id === e.to);
+          if (target) { selectedId = target.id; showInspector(target); render(); }
+        });
         inspector.appendChild(row);
       }
     }
 
     if (incoming.length > 0) {
-      addSection('Incoming Dependents');
+      addSection('Incoming Dependents (Blast Radius)');
       for (const e of incoming) {
-        const row = document.createElement('div');
-        row.style.marginBottom = '4px';
-        row.style.color = '#cbd5e1';
+        const row = document.createElement('a');
+        row.className = 'file-link';
+        row.style.color = '#fbbf24';
         row.textContent = '← ' + e.from + ' (' + e.weight + ')';
+        row.addEventListener('click', () => {
+          const target = data.nodes.find((nd) => nd.id === e.from);
+          if (target) { selectedId = target.id; showInspector(target); render(); }
+        });
         inspector.appendChild(row);
       }
     }
   }
+
+  function setFilterMode(mode) {
+    filterMode = mode;
+    document.getElementById('filterAllBtn').classList.toggle('active', mode === 'all');
+    document.getElementById('filterCyclesBtn').classList.toggle('active', mode === 'cycles');
+    document.getElementById('filterViolationsBtn').classList.toggle('active', mode === 'violations');
+    render();
+  }
+
+  document.getElementById('filterAllBtn').addEventListener('click', () => setFilterMode('all'));
+  document.getElementById('filterCyclesBtn').addEventListener('click', () => setFilterMode('cycles'));
+  document.getElementById('filterViolationsBtn').addEventListener('click', () => setFilterMode('violations'));
+  document.getElementById('toggleExtBtn').addEventListener('click', (ev) => {
+    showExternal = !showExternal;
+    ev.currentTarget.classList.toggle('active', showExternal);
+    render();
+  });
+  document.getElementById('clearFocusBtn').addEventListener('click', () => {
+    selectedId = null;
+    inspector.replaceChildren();
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    const strong = document.createElement('strong');
+    strong.textContent = 'Module Inspector';
+    empty.appendChild(strong);
+    empty.appendChild(document.createElement('br'));
+    empty.appendChild(document.createElement('br'));
+    empty.appendChild(document.createTextNode('Click any module node to highlight its transitive blast radius and inspect files & dependencies.'));
+    inspector.appendChild(empty);
+    render();
+  });
 
   // Pan & zoom canvas
   let panning = false;

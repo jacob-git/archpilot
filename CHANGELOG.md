@@ -2,6 +2,15 @@
 
 All notable changes to ArchPilot are documented in this file.
 
+## [1.3.0]
+- **Unified API & DB Breaking-Change Diff (`--api-diff`):** Extended contract diffing beyond OpenAPI to **GraphQL** (`.graphql`/`.gql`), **Protobuf/gRPC** (`.proto`), **Prisma** (`*.prisma`), and **SQL migrations** (`*.sql` destructive DDL detection).
+- **Interactive Blast-Radius Mode in Living Architecture Graph:** Click any module node to highlight its transitive upstream/downstream blast radius, dim unrelated nodes, and filter by **Cycles Only**, **Violations Only**, or **External Systems**.
+- **Health & AI Cost Trend Sparklines (`Audit > View Health & Cost Trends`, `--history`, `--record-history`):** Track `.archpilot-history.json` snapshots over time with inline SVG sparklines in the Inspector Webview.
+- **Minimal AI Context Pack (`Copy Minimal AI Context Pack`, `--context-pack <file>`, MCP `get_context_pack`):** Bundles target source + direct dependency public signatures + downstream dependents + applicable `archpilot.json` guardrails with exact token savings.
+- **Multi-Repo Executive Rollup (`ArchPilot: Workspace Executive Rollup`):** Single dashboard aggregating scores, monthly AI spend, potential savings, and recurring findings across all repositories in a multi-root workspace.
+- **Env Var & Config Drift Checker (`Audit > Check Env Var & Config Drift`, `--env-drift`, MCP `check_env_drift`):** Compares env var usages across JS/TS, Python, Go, Java, and Rust against `.env.example` with 1-click sync.
+- **"What Breaks If I Edit This?" Impact CodeLens:** Shows downstream dependents and matching tests right at the top of shared files (toggleable via `archpilot.enableImpactCodeLens`).
+
 ## [1.2.0]
 - **MCP Server Parity (`archpilot mcp`):** Added 7 new MCP tools (`plan_migration`, `get_token_breakdown`, `find_orphans`, `find_unused_deps`, `check_openapi_diff`, `compare_baseline`, `audit_dependencies`) bringing total MCP coverage to 14 tools.
 - **Sticky PR Comment in GitHub Action (`action.yml`):** Added `comment-pr: "true"` support to auto-post and update a single sticky Pull Request comment combining the PR & QA Handoff Brief, OpenAPI Breaking-Change Diff, and Architecture Baseline Regression Diff.

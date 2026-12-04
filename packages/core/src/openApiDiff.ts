@@ -2,28 +2,28 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { loadConfig } from './config.js';
+import {
+  diffGraphQlSchemas,
+  diffProtoSchemas,
+  type ContractBreakingRuleId,
+  type OpenApiBreakingChange,
+} from './contractDiff.js';
+import { analyzeSqlMigrationSafety, diffPrismaSchemas } from './dbContractDiff.js';
 import { scanWorkspace } from './scanner.js';
-import type { Severity } from './types.js';
+
+export type { ContractBreakingRuleId, OpenApiBreakingChange };
 
 const execFileAsync = promisify(execFile);
-
-export interface OpenApiBreakingChange {
-  file: string;
-  ruleId:
-    | 'openapi-path-removed'
-    | 'openapi-method-removed'
-    | 'openapi-success-response-removed'
-    | 'openapi-schema-removed'
-    | 'openapi-schema-property-removed'
-    | 'openapi-schema-required-added';
-  severity: Severity;
-  message: string;
-  suggestion: string;
-}
 
 export interface OpenApiDiffReport {
   rootDir: string;
   specsChecked: number;
+  specsByKind?: {
+    openapi: number;
+    graphql: number;
+    protobuf: number;
+    database: number;
+  };
   comparedAgainst: string;
   breakingChanges: OpenApiBreakingChange[];
   addedEndpoints: string[];
@@ -391,12 +391,22 @@ export async function analyzeOpenApiBreakingChanges(rootDir: string): Promise<Op
   const { config } = await loadConfig(rootDir);
   const files = await scanWorkspace(rootDir, config.ignore);
   const candidates = files.filter(
-    (f) => (f.ext === '.yml' || f.ext === '.yaml' || f.ext === '.json') && f.sizeBytes <= 500_000
+    (f) =>
+      (f.ext === '.yml' ||
+        f.ext === '.yaml' ||
+        f.ext === '.json' ||
+        f.ext === '.graphql' ||
+        f.ext === '.gql' ||
+        f.ext === '.proto' ||
+        f.ext === '.prisma' ||
+        f.ext === '.sql') &&
+      f.sizeBytes <= 500_000
   );
 
   const breakingChanges: OpenApiBreakingChange[] = [];
   const addedEndpoints: string[] = [];
   let specsChecked = 0;
+  const specsByKind = { openapi: 0, graphql: 0, protobuf: 0, database: 0 };
   let comparedAgainst = 'HEAD';
 
   for (const file of candidates) {
@@ -406,8 +416,20 @@ export async function analyzeOpenApiBreakingChanges(rootDir: string): Promise<Op
     } catch {
       continue;
     }
-    if (!isOpenApiContent(currentRaw)) continue;
+
+    const isGraphQl = file.ext === '.graphql' || file.ext === '.gql';
+    const isProto = file.ext === '.proto';
+    const isPrisma = file.ext === '.prisma';
+    const isSql = file.ext === '.sql';
+    const isOpenApi = !isGraphQl && !isProto && !isPrisma && !isSql && isOpenApiContent(currentRaw);
+
+    if (!isGraphQl && !isProto && !isPrisma && !isSql && !isOpenApi) continue;
+
     specsChecked += 1;
+    if (isOpenApi) specsByKind.openapi += 1;
+    else if (isGraphQl) specsByKind.graphql += 1;
+    else if (isProto) specsByKind.protobuf += 1;
+    else specsByKind.database += 1;
 
     let baselineRaw = await gitShowFile(rootDir, 'HEAD', file.relPath);
     if (baselineRaw === currentRaw) {
@@ -419,9 +441,25 @@ export async function analyzeOpenApiBreakingChanges(rootDir: string): Promise<Op
         comparedAgainst = 'main';
       }
     }
+
+    // For SQL migrations, newly added (untracked/new) .sql files must also be checked for destructive DDL
+    if (isSql) {
+      if (baselineRaw === currentRaw) continue;
+      const diff = analyzeSqlMigrationSafety(currentRaw, file.relPath);
+      breakingChanges.push(...diff.breakingChanges);
+      addedEndpoints.push(...diff.addedEndpoints);
+      continue;
+    }
+
     if (!baselineRaw || baselineRaw === currentRaw) continue;
 
-    const diff = diffOpenApiSpecs(baselineRaw, currentRaw, file.relPath);
+    const diff = isGraphQl
+      ? diffGraphQlSchemas(baselineRaw, currentRaw, file.relPath)
+      : isProto
+        ? diffProtoSchemas(baselineRaw, currentRaw, file.relPath)
+        : isPrisma
+          ? diffPrismaSchemas(baselineRaw, currentRaw, file.relPath)
+          : diffOpenApiSpecs(baselineRaw, currentRaw, file.relPath);
     breakingChanges.push(...diff.breakingChanges);
     addedEndpoints.push(...diff.addedEndpoints);
   }
@@ -429,6 +467,7 @@ export async function analyzeOpenApiBreakingChanges(rootDir: string): Promise<Op
   return {
     rootDir,
     specsChecked,
+    specsByKind,
     comparedAgainst,
     breakingChanges,
     addedEndpoints,
