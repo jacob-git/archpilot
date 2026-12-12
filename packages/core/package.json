@@ -20,9 +20,9 @@
     "mermaid",
     "mcp"
   ],
-  "homepage": "https://github.com/jacob-git/archpilot#readme",
+  "homepage": "https://github.com/pallattu/archpilot#readme",
   "bugs": {
-    "url": "https://github.com/jacob-git/archpilot/issues"
+    "url": "https://github.com/pallattu/archpilot/issues"
   },
   "exports": {
     ".": {
@@ -37,7 +37,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/jacob-git/archpilot.git",
+    "url": "https://github.com/pallattu/archpilot.git",
     "directory": "packages/core"
   },
   "license": "MIT"

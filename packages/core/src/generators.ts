@@ -262,7 +262,7 @@ export function generateReadmeBadge(report: AuditReport): string {
             ? 'orange'
             : 'red';
   const label = encodeURIComponent(`${report.overallScore}/100 (${report.grade})`);
-  return `[![ArchPilot Score](https://img.shields.io/badge/ArchPilot-${label}-${color})](https://github.com/jacob-git/archpilot)`;
+  return `[![ArchPilot Score](https://img.shields.io/badge/ArchPilot-${label}-${color})](https://github.com/pallattu/archpilot)`;
 }
 
 export function generateFixPrompt(report: AuditReport, singleFinding?: Finding): string {

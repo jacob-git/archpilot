@@ -28,7 +28,7 @@ export function formatSarif(report: AuditReport): string {
           driver: {
             name: 'ArchPilot',
             version: '0.1.0',
-            informationUri: 'https://github.com/jacob-git/archpilot',
+            informationUri: 'https://github.com/pallattu/archpilot',
             rules: Array.from(uniqueRules.values()),
           },
         },

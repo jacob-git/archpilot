@@ -6,7 +6,7 @@ Instant, **100% offline & deterministic** architecture guardrails, living diagra
 
 > **Zero API keys required. Zero telemetry. Works in air-gapped & MCP-restricted enterprises.**
 
-![ArchPilot Workspace Sidebar and Optimize Menu](https://raw.githubusercontent.com/jacob-git/archpilot/main/docs/screenshots/workspace-sidebar.png)
+![ArchPilot Workspace Sidebar and Optimize Menu](https://raw.githubusercontent.com/pallattu/archpilot/main/docs/screenshots/workspace-sidebar.png)
 
 ---
 
@@ -24,7 +24,7 @@ Right-click any repository in the **ArchPilot sidebar** or directly in the **VS 
 - **Agent Skills Pack (`Generate & Export > Install Agent Skills (SKILL.md)`):** Installs 8 compact SDLC workflow skills (`archpilot-sdlc`, `archpilot-requirements`, `archpilot-plan`, `archpilot-code`, `archpilot-review`, `archpilot-cleanup`, `archpilot-migrate`, `archpilot-audit`) into `.agents/skills`, `.claude/skills`, `.cursor/skills`, or `.github/skills`.
 
 ### 2. Upgrade & Migration Readiness Planner
-![ArchPilot AI Token Cost Breakdown and Upgrade Wave Planner](https://raw.githubusercontent.com/jacob-git/archpilot/main/docs/screenshots/token-and-upgrade.png)
+![ArchPilot AI Token Cost Breakdown and Upgrade Wave Planner](https://raw.githubusercontent.com/pallattu/archpilot/main/docs/screenshots/token-and-upgrade.png)
 - Right-click any project -> **Audit > Plan Upgrade / Migration...** for offline, dependency-ordered migration planning:
   - Built-in playbooks: **Webpack / CRA -> Vite**, **Spring Boot 3 -> 4**, **CommonJS -> ESM**, **React 18 -> 19**, and **Pydantic v1 -> v2**.
   - **Custom Migration Scan** for any internal or third-party library, plus optional `migrations` guardrails in `archpilot.json` so legacy patterns cannot creep back in.
@@ -32,7 +32,7 @@ Right-click any repository in the **ArchPilot sidebar** or directly in the **VS 
 - **Architecture Baseline Snapshot & Diff (`Audit > Compare Architecture Baseline`):** Save a baseline before an upgrade or refactor and compare afterward to catch new circular dependencies, boundary breaks, or security regressions.
 
 ### 3. Living Architecture & External Systems Graph
-![ArchPilot Living Architecture and External Systems Graph](https://raw.githubusercontent.com/jacob-git/archpilot/main/docs/screenshots/architecture-graph.png)
+![ArchPilot Living Architecture and External Systems Graph](https://raw.githubusercontent.com/pallattu/archpilot/main/docs/screenshots/architecture-graph.png)
 - Interactive draggable/zoomable graph of your repo's modules plus auto-detected **External Systems** (PostgreSQL, MySQL, MongoDB, Redis, Kafka, AWS, Stripe, OpenAI, Anthropic, Gemini, MCP).
 - **1-Click Export:** **Copy Mermaid**, **Export `ARCHITECTURE.md`**, and **Export SVG** right from the graph header.
 
@@ -65,5 +65,5 @@ Right-click any repository in the **ArchPilot sidebar** or directly in the **VS 
 
 ## Links
 
-- [GitHub Repository](https://github.com/jacob-git/archpilot)
-- [Report an Issue](https://github.com/jacob-git/archpilot/issues)
+- [GitHub Repository](https://github.com/pallattu/archpilot)
+- [Report an Issue](https://github.com/pallattu/archpilot/issues)

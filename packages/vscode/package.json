@@ -12,12 +12,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jacob-git/archpilot.git"
+    "url": "https://github.com/pallattu/archpilot.git"
   },
   "bugs": {
-    "url": "https://github.com/jacob-git/archpilot/issues"
+    "url": "https://github.com/pallattu/archpilot/issues"
   },
-  "homepage": "https://github.com/jacob-git/archpilot#readme",
+  "homepage": "https://github.com/pallattu/archpilot#readme",
   "engines": {
     "vscode": "^1.85.0"
   },

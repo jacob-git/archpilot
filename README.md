@@ -3,7 +3,7 @@
 **Stop AI coding agents from burning tokens and rotting your architecture.**
 
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/Pallattu.archpilot-studio?label=VS%20Code%20Marketplace&color=38bdf8)](https://marketplace.visualstudio.com/items?itemName=Pallattu.archpilot-studio)
-[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](https://github.com/jacob-git/archpilot/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](https://github.com/pallattu/archpilot/blob/main/LICENSE)
 [![Zero Telemetry](https://img.shields.io/badge/Telemetry-Zero%20%7C%20100%25%20Offline-0f172a.svg)](#privacy--enterprise-ready)
 [![Languages](https://img.shields.io/badge/Languages-TS%20%7C%20JS%20%7C%20Java%20%7C%20Python%20%7C%20Go%20%7C%20Rust-6366f1.svg)](#what-archpilot-does)
 
@@ -95,7 +95,7 @@ flowchart LR
 
 ### GitHub Actions
 ```yaml
-- uses: jacob-git/archpilot@v1.4.0
+- uses: pallattu/archpilot@v1.4.0
   with:
     fail-under: "80"
     comment-pr: "true" # Optional: post sticky PR/QA handoff brief + OpenAPI & baseline diffs
@@ -143,7 +143,7 @@ Install focused, progressive-disclosure `SKILL.md` playbooks so coding agents kn
 npx archpilot . --init-skills
 
 # Or install skills + MCP server directly in Claude Code
-claude plugin marketplace add jacob-git/archpilot
+claude plugin marketplace add pallattu/archpilot
 claude plugin install archpilot@archpilot
 ```
 Includes 8 workflow skills in [`skills/`](skills):
