@@ -9,12 +9,24 @@ import {
   resolveSkillsDir,
 } from '../src/index.js';
 
-test('getArchPilotSkills returns 5 concise skills with valid YAML frontmatter', () => {
+test('getArchPilotSkills returns 8 concise skills with valid YAML frontmatter', () => {
   const skills = getArchPilotSkills();
-  assert.equal(skills.length, 5);
+  assert.equal(skills.length, 8);
 
   const ids = new Set(skills.map((s) => s.id));
-  assert.equal(ids.size, 5);
+  assert.equal(ids.size, 8);
+  for (const expectedId of [
+    'archpilot-requirements',
+    'archpilot-plan',
+    'archpilot-code',
+    'archpilot-review',
+    'archpilot-sdlc',
+    'archpilot-cleanup',
+    'archpilot-migrate',
+    'archpilot-audit',
+  ]) {
+    assert.ok(ids.has(expectedId), `Expected skill ${expectedId}`);
+  }
 
   for (const skill of skills) {
     assert.ok(skill.name === skill.id, `Expected skill name to match id (${skill.id})`);
@@ -55,7 +67,7 @@ test('installArchPilotSkills installs, skips existing, and overwrites when reque
     const first = await installArchPilotSkills(tmpDir, { target: 'agents' });
     assert.equal(first.target, 'agents');
     assert.equal(first.targetDir, '.agents/skills');
-    assert.equal(first.created.length, 5);
+    assert.equal(first.created.length, 8);
     assert.equal(first.skipped.length, 0);
     assert.equal(first.overwritten.length, 0);
 
@@ -64,19 +76,19 @@ test('installArchPilotSkills installs, skips existing, and overwrites when reque
 
     const second = await installArchPilotSkills(tmpDir, { target: 'agents', overwrite: false });
     assert.equal(second.created.length, 0);
-    assert.equal(second.skipped.length, 5);
+    assert.equal(second.skipped.length, 8);
     assert.equal(second.overwritten.length, 0);
     assert.equal(await readFile(codeSkillPath, 'utf8'), 'custom override\n');
 
     const third = await installArchPilotSkills(tmpDir, { target: 'agents', overwrite: true });
     assert.equal(third.created.length, 0);
     assert.equal(third.skipped.length, 0);
-    assert.equal(third.overwritten.length, 5);
+    assert.equal(third.overwritten.length, 8);
     assert.ok((await readFile(codeSkillPath, 'utf8')).includes('# ArchPilot Code'));
 
     const claudeRes = await installArchPilotSkills(tmpDir, { target: 'claude' });
     assert.equal(claudeRes.targetDir, '.claude/skills');
-    assert.equal(claudeRes.created.length, 5);
+    assert.equal(claudeRes.created.length, 8);
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
   }

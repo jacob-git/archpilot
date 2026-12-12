@@ -158,6 +158,76 @@ Use this workflow when onboarding onto a repository, running periodic health che
 ## 3. Confirm Clean Gate
 - Re-run \`audit_repo\` (or \`npx archpilot . --fail-under 80\`) plus tests and typechecks after applying fixes.`
   ),
+  defineSkill(
+    'archpilot-requirements',
+    'Review a feature request, ticket, or PRD against the real repository for scope, reuse, boundaries, contracts, and missing details before planning.',
+    `# ArchPilot Requirements
+
+Use this workflow when evaluating a new feature request, ticket, or PRD before technical design or coding starts.
+
+## 1. Ground in the Real Codebase
+- Read \`ARCHMAP.md\` or call \`get_arch_map\` (fallback: \`npx archpilot . --map\`) to map existing modules and entry points.
+- Call \`get_architecture_diagram\` (fallback: \`npx archpilot . --diagram\`) to see internal module edges and external systems (databases, queues, external APIs).
+- Read \`archpilot.json\` (if present) to note module boundary constraints.
+
+## 2. Check Scope and Reuse (YAGNI)
+- Identify existing modules, helpers, endpoints, or installed packages that already cover part of the request.
+- Flag speculative requirements, extra configuration knobs, or premature abstractions that can be cut or deferred.
+
+## 3. Surface Architecture and Contract Risks
+- Note whether the request touches protected boundaries, API/DB contracts (OpenAPI, GraphQL, Protobuf, Prisma, SQL), or new environment variables.
+- Call out security, auth, error-handling, and NFR impacts early.
+
+## 4. Output a Readiness Check
+- Summarize confirmed scope, impacted areas, reuse candidates, and architecture constraints.
+- List specific clarifying questions to resolve before moving to \`archpilot-plan\`.`
+  ),
+  defineSkill(
+    'archpilot-plan',
+    'Turn clarified requirements into a file-by-file implementation plan with predicted blast radius, boundary checks, and QA coverage before editing.',
+    `# ArchPilot Plan
+
+Use this workflow after requirements are clear to produce a minimal, architecture-safe plan before writing code.
+
+## 1. Inspect Only the Relevant Slice
+- Call \`get_context_pack\` (fallback: \`npx archpilot . --context-pack <file>\`) on each target file to inspect its direct dependency signatures, downstream dependents, and applicable \`archpilot.json\` rules.
+
+## 2. Predict Blast Radius Before Editing
+- Call \`check_diff\` passing your planned \`files: [...]\` list (CLI fallback: inspect \`ARCHMAP.md\` and \`get_context_pack\` dependents) to identify downstream impacted modules, \`impactedTestsToRun\`, and \`untestedImpactedFiles\`.
+- Note any contract files (OpenAPI, GraphQL, Protobuf, Prisma, SQL) or \`.env.example\` keys that must change alongside code.
+
+## 3. Apply the Minimalism Check
+- Avoid adding new files when an existing module fits cleanly.
+- Avoid pass-through wrappers, single-implementation interfaces, and dependencies whose functionality exists in the standard library or already-installed packages.
+
+## 4. Output the Execution Plan
+- List the ordered files to edit, expected test additions for \`untestedImpactedFiles\`, and exact build, test, and ArchPilot verification commands to run.`
+  ),
+  defineSkill(
+    'archpilot-sdlc',
+    'Run the end-to-end ArchPilot SDLC workflow (requirements, plan, minimal code, and pre-PR review) with deterministic gates between phases.',
+    `# ArchPilot SDLC
+
+Use this workflow to take a task from initial request through implementation and PR readiness using ArchPilot's atomic skills. Keep skill flow strictly one-way (playbook -> skill -> tool).
+
+## Phase 1: Requirements Review
+- Follow \`archpilot-requirements\` to check scope, reuse opportunities, boundaries, and contract risks.
+- Gate: Stop and ask the user if acceptance criteria, edge cases, or scope boundaries are ambiguous.
+
+## Phase 2: Architecture-Aware Plan
+- Follow \`archpilot-plan\` to inspect target context packs and predict blast radius (\`check_diff\` with planned files).
+- Gate: Pause for user sign-off if blast radius is high or API/DB contracts will change.
+
+## Phase 3: Minimal Implementation
+- Follow \`archpilot-code\` to apply the smallest boundary-safe change using existing helpers and stdlib first.
+- Gate: Run build, typecheck, tests, \`check_boundaries\`, and \`check_bloat\` (fallback: \`npx archpilot . --bloat\`).
+
+## Phase 4: QA & PR Review
+- Follow \`archpilot-review\` to cover \`untestedImpactedFiles\`, verify contract diffs and env drift, and produce the PR and QA handoff brief.
+
+## Specialized Workflows
+- Use \`archpilot-migrate\` for wave-by-wave upgrades, \`archpilot-cleanup\` for dead code or token reduction, and \`archpilot-audit\` for security or CI gate triage.`
+  ),
 ];
 
 export function getArchPilotSkills(): AgentSkillDefinition[] {

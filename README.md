@@ -142,7 +142,9 @@ Install focused, progressive-disclosure `SKILL.md` playbooks so coding agents kn
 # Install into .agents/skills/ (or use --skills-target claude | cursor | github)
 npx archpilot . --init-skills
 ```
-Includes 5 workflow skills in [`skills/`](skills): `archpilot-code`, `archpilot-review`, `archpilot-cleanup`, `archpilot-migrate`, and `archpilot-audit`.
+Includes 8 workflow skills in [`skills/`](skills):
+- End-to-end SDLC: `archpilot-sdlc` (full playbook), `archpilot-requirements`, `archpilot-plan`, `archpilot-code`, `archpilot-review`
+- Maintenance and health: `archpilot-cleanup`, `archpilot-migrate`, `archpilot-audit`
 
 ---
 
