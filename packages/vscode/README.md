@@ -20,6 +20,8 @@ Right-click any repository in the **ArchPilot sidebar** or directly in the **VS 
 - **Active File Token Counter** in the Status Bar warns before attaching huge files to AI chat.
 - **Compact Repo Map (`ARCHMAP.md`)** generator so coding agents locate modules in 1 read instead of scanning dozens of files.
 - **Orphan / Dead File Finder (`Optimize > Find Orphan / Dead Files`):** Detects unreachable source files wasting AI tokens, with 1-click `.aiignore` exclusion and AI Chat cleanup review.
+- **Over-Engineering & Bloat Check (`Optimize > Check Over-Engineering & Bloat`):** Flags stdlib-replaceable dependencies, pass-through wrappers, and single-implementation abstractions.
+- **Agent Skills Pack (`Generate & Export > Install Agent Skills (SKILL.md)`):** Installs 8 compact SDLC workflow skills (`archpilot-sdlc`, `archpilot-requirements`, `archpilot-plan`, `archpilot-code`, `archpilot-review`, `archpilot-cleanup`, `archpilot-migrate`, `archpilot-audit`) into `.agents/skills`, `.claude/skills`, `.cursor/skills`, or `.github/skills`.
 
 ### 2. Upgrade & Migration Readiness Planner
 ![ArchPilot AI Token Cost Breakdown and Upgrade Wave Planner](https://raw.githubusercontent.com/jacob-git/archpilot/main/docs/screenshots/token-and-upgrade.png)
