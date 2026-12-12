@@ -95,7 +95,7 @@ flowchart LR
 
 ### GitHub Actions
 ```yaml
-- uses: jacob-git/archpilot@v1.2.0
+- uses: jacob-git/archpilot@v1.4.0
   with:
     fail-under: "80"
     comment-pr: "true" # Optional: post sticky PR/QA handoff brief + OpenAPI & baseline diffs

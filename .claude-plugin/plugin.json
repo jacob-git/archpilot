@@ -1,7 +1,7 @@
 {
   "name": "archpilot",
   "displayName": "ArchPilot",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "license": "MIT",
   "description": "Deterministic architecture guardrails, SDLC workflow skills, code bloat checks, and AI token-cost auditing for local repositories.",
   "author": {

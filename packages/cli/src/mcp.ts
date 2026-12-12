@@ -572,7 +572,7 @@ export async function runMcpServer(): Promise<void> {
           result: {
             protocolVersion: '2024-11-05',
             capabilities: { tools: {} },
-            serverInfo: { name: 'archpilot', version: '1.3.0' },
+            serverInfo: { name: 'archpilot', version: '1.4.0' },
           },
         });
       } else if (req.method === 'ping') {
