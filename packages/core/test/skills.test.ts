@@ -93,3 +93,45 @@ test('installArchPilotSkills installs, skips existing, and overwrites when reque
     await rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Claude plugin and marketplace manifests stay in sync with bundled skills', async () => {
+  const repoRoot = path.resolve(process.cwd(), '..', '..');
+  const rootPkg = JSON.parse(await readFile(path.join(repoRoot, 'package.json'), 'utf8')) as {
+    version: string;
+  };
+  const pluginManifest = JSON.parse(
+    await readFile(path.join(repoRoot, '.claude-plugin', 'plugin.json'), 'utf8')
+  ) as {
+    name: string;
+    version: string;
+    skills: string[];
+    mcpServers: Record<string, { command: string; args: string[] }>;
+  };
+  const marketplaceManifest = JSON.parse(
+    await readFile(path.join(repoRoot, '.claude-plugin', 'marketplace.json'), 'utf8')
+  ) as {
+    name: string;
+    plugins: Array<{ name: string; version: string; source: string }>;
+  };
+
+  assert.equal(pluginManifest.name, 'archpilot');
+  assert.equal(pluginManifest.version, rootPkg.version);
+  assert.deepEqual(pluginManifest.mcpServers.archpilot, {
+    command: 'npx',
+    args: ['-y', 'archpilot', 'mcp'],
+  });
+
+  const expectedSkills = getArchPilotSkills().map((s) => `./skills/${s.id}`).sort();
+  assert.deepEqual([...pluginManifest.skills].sort(), expectedSkills);
+
+  for (const relSkillDir of pluginManifest.skills) {
+    const skillMd = await readFile(path.join(repoRoot, relSkillDir, 'SKILL.md'), 'utf8');
+    assert.ok(skillMd.startsWith('---\nname: '), `Missing frontmatter in ${relSkillDir}/SKILL.md`);
+  }
+
+  assert.equal(marketplaceManifest.name, 'archpilot');
+  const entry = marketplaceManifest.plugins.find((p) => p.name === 'archpilot');
+  assert.ok(entry, 'Expected archpilot entry in marketplace.json');
+  assert.equal(entry.source, './');
+  assert.equal(entry.version, rootPkg.version);
+});

@@ -141,6 +141,10 @@ Install focused, progressive-disclosure `SKILL.md` playbooks so coding agents kn
 ```bash
 # Install into .agents/skills/ (or use --skills-target claude | cursor | github)
 npx archpilot . --init-skills
+
+# Or install skills + MCP server directly in Claude Code
+claude plugin marketplace add jacob-git/archpilot
+claude plugin install archpilot@archpilot
 ```
 Includes 8 workflow skills in [`skills/`](skills):
 - End-to-end SDLC: `archpilot-sdlc` (full playbook), `archpilot-requirements`, `archpilot-plan`, `archpilot-code`, `archpilot-review`

@@ -1,0 +1,30 @@
+{
+  "name": "archpilot",
+  "description": "ArchPilot architecture guardrails, SDLC workflow skills, and deterministic MCP server.",
+  "owner": {
+    "name": "Jacob George"
+  },
+  "plugins": [
+    {
+      "name": "archpilot",
+      "description": "Deterministic architecture guardrails, SDLC workflow skills, code bloat checks, and AI token-cost auditing for local repositories.",
+      "version": "1.3.0",
+      "source": "./",
+      "author": {
+        "name": "Jacob George"
+      },
+      "homepage": "https://github.com/jacob-git/archpilot#readme",
+      "repository": "https://github.com/jacob-git/archpilot",
+      "license": "MIT",
+      "keywords": [
+        "archpilot",
+        "architecture",
+        "guardrails",
+        "sdlc",
+        "static-analysis",
+        "security",
+        "mcp"
+      ]
+    }
+  ]
+}
