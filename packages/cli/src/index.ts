@@ -3,6 +3,7 @@ import { access, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   analyzeBlastRadius,
+  analyzeCodeBloat,
   analyzeEnvDrift,
   analyzeMigration,
   analyzeOpenApiBreakingChanges,
@@ -173,6 +174,7 @@ async function main(): Promise<void> {
   let recordHistoryMode = false;
   let contextPackFile: string | undefined;
   let envDriftMode = false;
+  let bloatMode = false;
   let diffMode = false;
   let failUnder: number | undefined;
 
@@ -234,6 +236,8 @@ async function main(): Promise<void> {
       contextPackFile = args[++i];
     } else if (arg === '--env-drift') {
       envDriftMode = true;
+    } else if (arg === '--bloat') {
+      bloatMode = true;
     } else if (arg === '--diff') {
       diffMode = true;
     } else if (arg === '--fail-under') {
@@ -263,6 +267,7 @@ Options:
   --orphans                    Find unreachable/dead source files wasting AI tokens
   --tokens                     Show top folders and files by estimated AI token cost
   --unused-deps                Find unused package.json dependencies never imported in source
+  --bloat                      Detect stdlib-replaceable deps, pass-through wrappers, and single-impl abstractions
   --save-baseline              Save .archpilot-baseline.json snapshot before refactors/upgrades
   --compare-baseline           Compare current architecture against .archpilot-baseline.json
   --api-diff                   Check modified OpenAPI/Swagger specs for breaking changes vs HEAD/main
@@ -546,6 +551,40 @@ Options:
         console.log(`\n${DIM}Documented but unreferenced in code:${RESET}`);
         for (const name of res.unusedDocumented) {
           console.log(`  • ${name}`);
+        }
+      }
+      console.log('');
+    }
+    return;
+  }
+  if (bloatMode) {
+    const res = await analyzeCodeBloat(resolved);
+    if (format === 'json') {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log('');
+      console.log(`${BOLD}ArchPilot Over-Engineering & Bloat Check${RESET}  ${DIM}${res.rootDir}${RESET}`);
+      console.log(
+        `Signals: ${res.totalFindings === 0 ? GREEN : YELLOW}${BOLD}${res.totalFindings}${RESET} (${res.stdlibReplaceableDeps.length} stdlib-replaceable deps · ${res.passThroughWrappers.length} pass-through wrappers · ${res.singleImplAbstractions.length} single-impl abstractions · ~${res.estimatedRemovableTokens.toLocaleString('en-US')} removable tokens)`
+      );
+      if (res.stdlibReplaceableDeps.length > 0) {
+        console.log(`\n${BOLD}Stdlib-Replaceable Dependencies:${RESET}`);
+        for (const d of res.stdlibReplaceableDeps) {
+          console.log(`  • ${d.name}@${d.version} ${DIM}(${d.manifestPath})${RESET} -> ${CYAN}${d.replacement}${RESET}`);
+          console.log(`    ${DIM}${d.reason}${RESET}`);
+        }
+      }
+      if (res.passThroughWrappers.length > 0) {
+        console.log(`\n${BOLD}Pass-Through Wrappers / Shims:${RESET}`);
+        for (const w of res.passThroughWrappers) {
+          console.log(`  • ${w.file} ${DIM}[${w.kind}, ~${w.estimatedTokens} tok]${RESET}`);
+          console.log(`    ${DIM}${w.reason}${RESET}`);
+        }
+      }
+      if (res.singleImplAbstractions.length > 0) {
+        console.log(`\n${BOLD}Single-Implementation Abstractions:${RESET}`);
+        for (const a of res.singleImplAbstractions) {
+          console.log(`  • ${a.kind} ${a.name} ${DIM}(${a.declaredIn}:${a.declaredLine} -> ${a.implementedClass} in ${a.implementedIn})${RESET}`);
         }
       }
       console.log('');

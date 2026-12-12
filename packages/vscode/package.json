@@ -287,6 +287,12 @@
         "title": "Install Agent Skills (SKILL.md)",
         "category": "ArchPilot",
         "icon": "$(book)"
+      },
+      {
+        "command": "archpilot.checkBloat",
+        "title": "Check Over-Engineering & Bloat",
+        "category": "ArchPilot",
+        "icon": "$(beaker)"
       }
     ],
     "submenus": [
@@ -560,9 +566,14 @@
           "group": "1_optimize@5"
         },
         {
+          "command": "archpilot.checkBloat",
+          "when": "viewItem =~ /^archpilot\\.project(\\b|$)/ || explorerResourceIsRoot",
+          "group": "1_optimize@6"
+        },
+        {
           "command": "archpilot.copyFixPrompt",
           "when": "viewItem =~ /^archpilot\\.project.*\\.issues(\\b|$)/ || explorerResourceIsRoot",
-          "group": "1_optimize@6"
+          "group": "1_optimize@7"
         },
         {
           "command": "archpilot.selectModelPreset",

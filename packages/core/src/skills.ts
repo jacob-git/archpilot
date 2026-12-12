@@ -67,7 +67,7 @@ Before adding new code or packages, stop at the first step that solves the probl
 Never drop security checks, input validation at trust boundaries, error handling, tests, or accessibility for brevity.
 
 ## 3. Verify Before Finishing
-- Run \`check_boundaries\` and \`check_diff\` (fallback: \`npx archpilot . --diff\`) to confirm zero boundary violations, zero new circular imports, and test coverage for impacted files.
+- Run \`check_boundaries\`, \`check_diff\` (fallback: \`npx archpilot . --diff\`), and \`check_bloat\` (fallback: \`npx archpilot . --bloat\`) to confirm zero boundary violations, zero new circular imports, minimal wrappers, and test coverage for impacted files.
 - Run the project's build, typecheck, and test commands before reporting completion.`
   ),
   defineSkill(
@@ -104,7 +104,8 @@ Use this workflow when cleaning up dead code, trimming dependencies, or lowering
 Run these checks (MCP first, CLI fallback):
 1. \`find_orphans\` (fallback: \`npx archpilot . --orphans\`) to list unreachable source files with zero inbound imports.
 2. \`find_unused_deps\` (fallback: \`npx archpilot . --unused-deps\`) to list declared dependencies never imported in source.
-3. \`get_token_breakdown\` (fallback: \`npx archpilot . --tokens\`) to identify the heaviest folders and files.
+3. \`check_bloat\` (fallback: \`npx archpilot . --bloat\`) to detect stdlib-replaceable packages, pass-through wrappers, and single-implementation abstractions.
+4. \`get_token_breakdown\` (fallback: \`npx archpilot . --tokens\`) to identify the heaviest folders and files.
 
 ## 2. Verify Before Deleting
 - Static import graphs can miss dynamic imports, CLI scripts, or framework reflection. Search for string references, config entries, and \`package.json\` scripts before deleting any orphan file or dependency.

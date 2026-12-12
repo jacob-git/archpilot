@@ -1,6 +1,13 @@
 export { auditRepository } from './audit.js';
 export { analyzeBlastRadius } from './blastRadius.js';
 export type { BlastRadiusReport } from './blastRadius.js';
+export { analyzeCodeBloat } from './bloat.js';
+export type {
+  CodeBloatReport,
+  PassThroughWrapperInfo,
+  SingleImplAbstractionInfo,
+  StdlibReplaceableDep,
+} from './bloat.js';
 export { generatePrHandoffBrief } from './prBrief.js';
 export {
   parseGoVulnCheckJson,

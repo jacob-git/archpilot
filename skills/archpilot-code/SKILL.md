@@ -23,5 +23,5 @@ Before adding new code or packages, stop at the first step that solves the probl
 Never drop security checks, input validation at trust boundaries, error handling, tests, or accessibility for brevity.
 
 ## 3. Verify Before Finishing
-- Run `check_boundaries` and `check_diff` (fallback: `npx archpilot . --diff`) to confirm zero boundary violations, zero new circular imports, and test coverage for impacted files.
+- Run `check_boundaries`, `check_diff` (fallback: `npx archpilot . --diff`), and `check_bloat` (fallback: `npx archpilot . --bloat`) to confirm zero boundary violations, zero new circular imports, minimal wrappers, and test coverage for impacted files.
 - Run the project's build, typecheck, and test commands before reporting completion.

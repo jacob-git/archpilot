@@ -28,6 +28,7 @@ import {
 import {
   showAuditTrendsInspector,
   showBaselineComparisonPicker,
+  showCodeBloatInspector,
   showOpenApiDiffPicker,
   showOrphanFilesPicker,
   showTokenBreakdownPicker,
@@ -430,6 +431,11 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('archpilot.findUnusedDeps', async (node?: CommandTarget) => {
       const audit = await resolveAuditForNode(node, 'Select project folder to find unused dependencies');
       if (audit) await showUnusedDepsPicker(audit);
+    }),
+
+    vscode.commands.registerCommand('archpilot.checkBloat', async (node?: CommandTarget) => {
+      const audit = await resolveAuditForNode(node, 'Select project folder to check over-engineering and bloat');
+      if (audit) await showCodeBloatInspector(audit);
     }),
 
     vscode.commands.registerCommand('archpilot.generateAgentsMd', handleAgentsMd),

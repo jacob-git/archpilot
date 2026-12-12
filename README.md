@@ -46,6 +46,7 @@ npx archpilot . --migrate-md spring-boot-3-to-4
 npx archpilot . --orphans
 npx archpilot . --tokens
 npx archpilot . --unused-deps
+npx archpilot . --bloat
 npx archpilot . --save-baseline
 npx archpilot . --compare-baseline
 npx archpilot . --api-diff
@@ -133,7 +134,7 @@ pipelines:
   }
 }
 ```
-Exposes 14 tools: `audit_repo`, `check_boundaries`, `check_diff`, `get_arch_map`, `get_architecture_diagram`, `generate_pr_brief`, `get_fix_prompt`, `plan_migration`, `get_token_breakdown`, `find_orphans`, `find_unused_deps`, `check_openapi_diff`, `compare_baseline`, and `audit_dependencies`. *(100% optional: zero penalty in MCP-restricted environments.)*
+Exposes 18 tools: `audit_repo`, `check_boundaries`, `check_diff`, `get_arch_map`, `get_architecture_diagram`, `generate_pr_brief`, `get_fix_prompt`, `plan_migration`, `get_token_breakdown`, `find_orphans`, `find_unused_deps`, `check_openapi_diff`, `compare_baseline`, `audit_dependencies`, `get_audit_history`, `get_context_pack`, `check_env_drift`, and `check_bloat`. *(100% optional: zero penalty in MCP-restricted environments.)*
 
 ### Agent Skills (`SKILL.md`)
 Install focused, progressive-disclosure `SKILL.md` playbooks so coding agents know when to use ArchPilot's MCP tools or CLI without bloating always-on `AGENTS.md` files:

@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline';
 import path from 'node:path';
 import {
   analyzeBlastRadius,
+  analyzeCodeBloat,
   analyzeEnvDrift,
   analyzeMigration,
   analyzeOpenApiBreakingChanges,
@@ -317,6 +318,20 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: 'check_bloat',
+    description:
+      'Detect over-engineering signals deterministically: stdlib-replaceable dependencies, pass-through wrapper/shim files, and single-implementation interfaces or abstract classes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: {
+          type: 'string',
+          description: 'Repository root path (defaults to current working directory).',
+        },
+      },
+    },
+  },
 ];
 
 function send(msg: Record<string, unknown>): void {
@@ -512,6 +527,13 @@ async function handleToolCall(
 
   if (name === 'check_env_drift') {
     const report = await analyzeEnvDrift(repoPath);
+    return {
+      content: [{ type: 'text', text: JSON.stringify(report, null, 2) }],
+    };
+  }
+
+  if (name === 'check_bloat') {
+    const report = await analyzeCodeBloat(repoPath);
     return {
       content: [{ type: 'text', text: JSON.stringify(report, null, 2) }],
     };

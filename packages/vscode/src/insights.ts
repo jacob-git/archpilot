@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import {
+  analyzeCodeBloat,
   analyzeOpenApiBreakingChanges,
   analyzeTokenBreakdown,
   BASELINE_FILENAME,
@@ -578,6 +579,106 @@ export async function showAuditTrendsInspector(audit: FolderAudit): Promise<void
     }
     if (actionId === 'openHistory') {
       await openRelFile(audit.rootDir, HISTORY_FILENAME);
+    }
+  });
+}
+
+export async function showCodeBloatInspector(audit: FolderAudit): Promise<void> {
+  const res = await analyzeCodeBloat(audit.rootDir);
+
+  const model: InspectorViewModel = {
+    viewId: `bloat-${audit.rootDir}`,
+    tabTitle: `Bloat Check: ${audit.name}`,
+    heading: `Over-Engineering & Bloat Check: ${audit.name}`,
+    subheading: 'Stdlib-replaceable dependencies, pass-through wrappers, and single-implementation abstractions',
+    metrics: [
+      {
+        label: 'Total Signals',
+        value: String(res.totalFindings),
+        tone: res.totalFindings > 0 ? 'warn' : 'ok',
+      },
+      {
+        label: 'Stdlib-Replaceable Deps',
+        value: String(res.stdlibReplaceableDeps.length),
+        tone: res.stdlibReplaceableDeps.length > 0 ? 'warn' : 'ok',
+      },
+      {
+        label: 'Pass-Through Wrappers',
+        value: String(res.passThroughWrappers.length),
+        tone: res.passThroughWrappers.length > 0 ? 'warn' : 'ok',
+      },
+      {
+        label: 'Single-Impl Abstractions',
+        value: String(res.singleImplAbstractions.length),
+        tone: res.singleImplAbstractions.length > 0 ? 'warn' : 'ok',
+      },
+      {
+        label: 'Removable Tokens',
+        value: `~${res.estimatedRemovableTokens.toLocaleString('en-US')}`,
+        tone: res.estimatedRemovableTokens > 0 ? 'info' : 'ok',
+      },
+    ],
+    headerActions:
+      res.totalFindings > 0
+        ? [{ id: 'aiChat', label: 'Simplify with AI Chat', primary: true }]
+        : [],
+    emptyMessage: `0 over-engineering or bloat signals found in ${audit.name}.`,
+    sections: [
+      {
+        title: `Stdlib-Replaceable Dependencies (${res.stdlibReplaceableDeps.length})`,
+        rows: res.stdlibReplaceableDeps.map((d) => ({
+          title: `${d.name}@${d.version}`,
+          badge: { text: d.ecosystem, tone: 'warn' as const },
+          meta: `${d.manifestPath} -> ${d.replacement}`,
+          detail: d.reason,
+          actions: [{ id: 'open', label: 'Open', payload: d.manifestPath }],
+        })),
+      },
+      {
+        title: `Pass-Through Wrappers / Shims (${res.passThroughWrappers.length})`,
+        rows: res.passThroughWrappers.map((w) => ({
+          title: w.file,
+          badge: { text: w.kind, tone: 'warn' as const },
+          meta: `${w.effectiveLines} effective lines · ~${w.estimatedTokens} tokens`,
+          detail: w.reason,
+          actions: [{ id: 'open', label: 'Open', payload: w.file }],
+        })),
+      },
+      {
+        title: `Single-Implementation Abstractions (${res.singleImplAbstractions.length})`,
+        rows: res.singleImplAbstractions.map((a) => ({
+          title: `${a.kind}: ${a.name}`,
+          badge: { text: '1 impl', tone: 'info' as const },
+          meta: `${a.declaredIn}:${a.declaredLine} -> ${a.implementedClass} (${a.implementedIn})`,
+          detail: a.suggestion,
+          actions: [{ id: 'openLoc', label: 'Open', payload: `${a.declaredIn}::${a.declaredLine}` }],
+        })),
+      },
+    ],
+  };
+
+  openInspectorPanel(model, async (actionId, payload) => {
+    if (actionId === 'open' && payload) {
+      await openRelFile(audit.rootDir, payload);
+    } else if (actionId === 'openLoc' && payload) {
+      const [file, lineStr] = payload.split('::');
+      await openRelFile(audit.rootDir, file, Number(lineStr) || 0);
+    } else if (actionId === 'aiChat') {
+      const lines: string[] = [
+        `ArchPilot found ${res.totalFindings} over-engineering / bloat signals in **${audit.name}** (~${res.estimatedRemovableTokens.toLocaleString('en-US')} removable tokens).`,
+        'Please verify each item and help simplify safely:',
+        '',
+      ];
+      for (const d of res.stdlibReplaceableDeps.slice(0, 15)) {
+        lines.push(`- Dep \`${d.name}\` (${d.manifestPath}) -> replace with ${d.replacement}`);
+      }
+      for (const w of res.passThroughWrappers.slice(0, 15)) {
+        lines.push(`- Wrapper \`${w.file}\` (${w.kind}): ${w.reason}`);
+      }
+      for (const a of res.singleImplAbstractions.slice(0, 15)) {
+        lines.push(`- ${a.kind} \`${a.name}\` (${a.declaredIn}:${a.declaredLine}): ${a.suggestion}`);
+      }
+      await sendToAiChat(lines.join('\n'), 'code bloat simplification');
     }
   });
 }
