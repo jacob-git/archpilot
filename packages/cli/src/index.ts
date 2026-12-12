@@ -23,10 +23,12 @@ import {
   generateMigrationPlanMd,
   generatePrHandoffBrief,
   generateSmartArchPilotConfig,
+  installArchPilotSkills,
   loadAuditHistory,
   recordAuditSnapshot,
   runDependencyAudit,
   saveArchitectureBaseline,
+  type AgentSkillTarget,
   type AuditReport,
   type MigrationPlaybookId,
   type Severity,
@@ -150,6 +152,9 @@ async function main(): Promise<void> {
   let targetDir = '.';
   let format: 'text' | 'json' | 'sarif' | 'markdown' | 'html' = 'text';
   let initMode = false;
+  let initSkillsMode = false;
+  let skillsTargetRaw: string | undefined;
+  let forceOverwrite = false;
   let mapMode = false;
   let diagramMode = false;
   let archMdMode = false;
@@ -188,6 +193,12 @@ async function main(): Promise<void> {
       }
     } else if (arg === '--init') {
       initMode = true;
+    } else if (arg === '--init-skills') {
+      initSkillsMode = true;
+    } else if (arg === '--skills-target') {
+      skillsTargetRaw = args[++i];
+    } else if (arg === '--force') {
+      forceOverwrite = true;
     } else if (arg === '--map') {
       mapMode = true;
     } else if (arg === '--diagram') {
@@ -238,6 +249,9 @@ Commands:
 
 Options:
   --init                       Generate starter AGENTS.md and smart archpilot.json
+  --init-skills                Install ArchPilot SKILL.md workflows (default: .agents/skills)
+  --skills-target <target>     Skill directory target: agents | claude | cursor | github
+  --force                      Overwrite existing files when installing skills
   --map                        Generate compact ARCHMAP.md repo index to save agent tokens
   --diagram                    Output living Mermaid architecture diagram (modules + external systems)
   --arch-md                    Generate ARCHITECTURE.md with living Mermaid diagram
@@ -267,6 +281,25 @@ Options:
   const resolved = path.resolve(targetDir);
   if (initMode) {
     await runInit(resolved);
+    if (!initSkillsMode) return;
+  }
+  if (initSkillsMode) {
+    const validTargets = new Set<AgentSkillTarget>(['agents', 'claude', 'cursor', 'github']);
+    const target = (skillsTargetRaw ?? 'agents') as AgentSkillTarget;
+    if (!validTargets.has(target)) {
+      console.error(
+        `Invalid --skills-target "${skillsTargetRaw}". Expected one of: agents, claude, cursor, github.`
+      );
+      process.exitCode = 1;
+      return;
+    }
+    const res = await installArchPilotSkills(resolved, {
+      target,
+      overwrite: forceOverwrite,
+    });
+    for (const p of res.created) console.log(`${GREEN}Created ${p}${RESET}`);
+    for (const p of res.overwritten) console.log(`${CYAN}Updated ${p}${RESET}`);
+    for (const p of res.skipped) console.log(`${DIM}Skipped ${p} (already exists)${RESET}`);
     return;
   }
   if (mapMode) {

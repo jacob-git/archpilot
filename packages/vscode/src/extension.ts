@@ -35,6 +35,7 @@ import {
 } from './insights.js';
 import {
   handleCopyContextPackCommand,
+  installAgentSkillsPicker,
   showEnvDriftInspector,
   showWorkspaceRollupInspector,
 } from './workspaceViews.js';
@@ -409,6 +410,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('archpilot.checkEnvDrift', async (node?: CommandTarget) => {
       const audit = await resolveAuditForNode(node, 'Select project folder to check env var drift');
       if (audit) await showEnvDriftInspector(audit);
+    }),
+    vscode.commands.registerCommand('archpilot.installSkills', async (node?: CommandTarget) => {
+      const audit = await resolveAuditForNode(node, 'Select project folder to install Agent Skills');
+      if (audit) await installAgentSkillsPicker(audit);
     }),
     vscode.commands.registerCommand('archpilot.copyContextPack', handleCopyContextPackCommand),
 

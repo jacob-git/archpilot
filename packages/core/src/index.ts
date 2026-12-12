@@ -48,6 +48,17 @@ export {
 export { findOrphanFiles } from './orphans.js';
 export type { OrphanFileInfo, OrphanFilesReport } from './orphans.js';
 export {
+  getArchPilotSkills,
+  installArchPilotSkills,
+  resolveSkillsDir,
+} from './skills.js';
+export type {
+  AgentSkillDefinition,
+  AgentSkillTarget,
+  InstallSkillsOptions,
+  InstallSkillsResult,
+} from './skills.js';
+export {
   BASELINE_FILENAME,
   compareAgainstBaseline,
   createArchitectureBaseline,

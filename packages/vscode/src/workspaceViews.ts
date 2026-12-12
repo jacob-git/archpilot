@@ -6,6 +6,8 @@ import {
   buildMinimalContextPack,
   buildWorkspaceRollup,
   generateFixPrompt,
+  installArchPilotSkills,
+  type AgentSkillTarget,
 } from '@archpilot/core';
 import type { FolderAudit } from './types.js';
 import { openInspectorPanel } from './reportView.js';
@@ -329,4 +331,65 @@ export async function showEnvDriftInspector(audit: FolderAudit): Promise<void> {
       await openRelFileAtLine(audit.rootDir, file, Number(lineStr) || 0);
     }
   });
+}
+
+export async function installAgentSkillsPicker(audit: FolderAudit): Promise<void> {
+  const picked = await vscode.window.showQuickPick<
+    vscode.QuickPickItem & { target: AgentSkillTarget }
+  >(
+    [
+      {
+        label: '.agents/skills (Recommended)',
+        description: 'Cross-agent standard skill directory',
+        target: 'agents',
+      },
+      {
+        label: '.claude/skills',
+        description: 'Claude Code skill directory',
+        target: 'claude',
+      },
+      {
+        label: '.cursor/skills',
+        description: 'Cursor skill directory',
+        target: 'cursor',
+      },
+      {
+        label: '.github/skills',
+        description: 'GitHub Copilot skill directory',
+        target: 'github',
+      },
+    ],
+    {
+      placeHolder: `Select where to install ArchPilot SKILL.md workflows in ${audit.name}`,
+    }
+  );
+  if (!picked) return;
+
+  const res = await installArchPilotSkills(audit.rootDir, { target: picked.target });
+  const totalWritten = res.created.length + res.overwritten.length;
+
+  if (totalWritten === 0 && res.skipped.length > 0) {
+    const choice = await vscode.window.showInformationMessage(
+      `All ${res.skipped.length} ArchPilot skills already exist in ${res.targetDir}.`,
+      'Overwrite Existing'
+    );
+    if (choice === 'Overwrite Existing') {
+      const updated = await installArchPilotSkills(audit.rootDir, {
+        target: picked.target,
+        overwrite: true,
+      });
+      void vscode.window.showInformationMessage(
+        `Updated ${updated.overwritten.length} ArchPilot skills in ${updated.targetDir}.`
+      );
+    }
+    return;
+  }
+
+  const choice = await vscode.window.showInformationMessage(
+    `Installed ${totalWritten} ArchPilot skills in ${res.targetDir}.`,
+    'Open archpilot-code'
+  );
+  if (choice === 'Open archpilot-code') {
+    await openRelFile(audit.rootDir, `${res.targetDir}/archpilot-code/SKILL.md`);
+  }
 }

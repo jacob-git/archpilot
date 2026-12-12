@@ -281,6 +281,12 @@
         "title": "Check Env Var & Config Drift",
         "category": "ArchPilot",
         "icon": "$(symbol-variable)"
+      },
+      {
+        "command": "archpilot.installSkills",
+        "title": "Install Agent Skills (SKILL.md)",
+        "category": "ArchPilot",
+        "icon": "$(book)"
       }
     ],
     "submenus": [
@@ -584,6 +590,11 @@
           "command": "archpilot.initConfig",
           "when": "viewItem =~ /^archpilot\\.project.*\\.noConfig(\\b|$)/ || explorerResourceIsRoot",
           "group": "1_setup@2"
+        },
+        {
+          "command": "archpilot.installSkills",
+          "when": "viewItem =~ /^archpilot\\.project(\\b|$)/ || explorerResourceIsRoot",
+          "group": "1_setup@3"
         },
         {
           "command": "archpilot.generateArchitectureMd",

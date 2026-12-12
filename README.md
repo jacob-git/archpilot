@@ -135,6 +135,14 @@ pipelines:
 ```
 Exposes 14 tools: `audit_repo`, `check_boundaries`, `check_diff`, `get_arch_map`, `get_architecture_diagram`, `generate_pr_brief`, `get_fix_prompt`, `plan_migration`, `get_token_breakdown`, `find_orphans`, `find_unused_deps`, `check_openapi_diff`, `compare_baseline`, and `audit_dependencies`. *(100% optional: zero penalty in MCP-restricted environments.)*
 
+### Agent Skills (`SKILL.md`)
+Install focused, progressive-disclosure `SKILL.md` playbooks so coding agents know when to use ArchPilot's MCP tools or CLI without bloating always-on `AGENTS.md` files:
+```bash
+# Install into .agents/skills/ (or use --skills-target claude | cursor | github)
+npx archpilot . --init-skills
+```
+Includes 5 workflow skills in [`skills/`](skills): `archpilot-code`, `archpilot-review`, `archpilot-cleanup`, `archpilot-migrate`, and `archpilot-audit`.
+
 ---
 
 ## Privacy & Enterprise Ready
